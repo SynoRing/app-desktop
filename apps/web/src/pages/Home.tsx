@@ -1,0 +1,179 @@
+import { useEffect, useRef, useState } from 'react';
+import { href } from '../route';
+import type { SceneName } from '../scene/scene.js';
+import { Drift } from '../scene/Drift';
+import { SceneCanvas } from '../scene/SceneCanvas';
+import { Threads } from '../scene/Threads';
+import { connectSaved, describe, notify, sleep, statusLine, useRing } from '../store';
+import { Logo } from '../ui/Logo';
+import { Nav } from '../ui/Nav';
+
+const REST_AFTER_MS = 3200;
+
+function idleText(seconds: number): string {
+  if (seconds === 0) return '关闭';
+  return seconds % 3600 === 0 ? `${seconds / 3600} 小时` : `${Math.round(seconds / 60)} 分钟`;
+}
+
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const query = matchMedia('(prefers-reduced-motion: reduce)');
+    const update = (): void => setReduced(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return reduced;
+}
+
+/**
+ * Full screen and as quiet as it can be: the ring's name and one line of status over a picture of the ring.
+ * Buttons come in with the pointer; a click on the empty page opens the menu, and the text steps aside for it.
+ */
+export function Home() {
+  const state = useRing();
+  const ring = state.rings.find((saved) => saved.serial === (state.active ?? state.selected)) ?? state.rings[0];
+  const reduced = useReducedMotion();
+  const [awake, setAwake] = useState(false);
+  const [details, setDetails] = useState(false);
+  const [nav, setNav] = useState<'' | 'click' | 'hover'>('');
+  const [playing, setPlaying] = useState(!reduced);
+  const [busy, setBusy] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => setPlaying(!reduced), [reduced]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setNav('');
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      clearTimeout(timer.current);
+    };
+  }, []);
+
+  if (!ring) return null;
+  const live = state.active === ring.serial && state.link !== 'offline';
+  const battery = live ? state.status?.battery : undefined;
+  // The protocol has no wear detection: a connected ring that is not on power is drawn as worn.
+  const scene: SceneName = !live ? 'resting' : battery?.charging || battery?.vinPresent || battery?.chargeDone ? 'charging' : 'worn';
+  const line = statusLine(ring, state);
+  const percent = (live ? battery?.percent : ring.batteryPct) ?? null;
+
+  // Buttons and hints come in with the pointer and go again once it has been still for a while.
+  const rest = (): void => {
+    if (root.current?.querySelector('a:hover, button:hover, section:hover, nav:hover, :focus-visible')) {
+      timer.current = setTimeout(rest, REST_AFTER_MS);
+      return;
+    }
+    setAwake(false);
+  };
+  const wake = (): void => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(rest, REST_AFTER_MS);
+    setAwake(true);
+  };
+  const leave = (): void => {
+    clearTimeout(timer.current);
+    setAwake(false);
+  };
+  const reconnect = async (): Promise<void> => {
+    setBusy(true);
+    try {
+      await connectSaved(ring.serial);
+    } catch (error) {
+      notify(describe(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shown = awake || details || nav !== '';
+  return (
+    <div
+      ref={root}
+      className={`home${shown ? ' awake' : ''}${nav ? ' nav-open' : ''}`}
+      onMouseEnter={wake}
+      onMouseMove={wake}
+      onMouseLeave={leave}
+      onFocus={wake}
+    >
+      <Threads playing={playing} />
+      <SceneCanvas scene={scene} playing={playing} />
+      <div className="catch" aria-hidden="true" onClick={() => setNav('click')} />
+
+      <header>
+        <Logo />
+      </header>
+
+      <main>
+        <div className="lead">
+          {/* The picture is veiled behind the name, and dots in the picture's own style drift there instead. */}
+          <div className="nameplate">
+            <Drift playing={playing} />
+            <h1>{ring.name}</h1>
+            <p className="status">
+              <span className={line.on ? 'dot on' : 'dot'} />
+              <span>{line.text}</span>
+            </p>
+          </div>
+
+          <div className="actions reveal">
+            {live ? (
+              <a className="pill solid" href={href('rings')}>戒指设置</a>
+            ) : (
+              <button className="pill solid" onClick={reconnect} disabled={busy || state.link === 'connecting'}>
+                {busy || state.link === 'connecting' ? '正在连接…' : '连接'}
+              </button>
+            )}
+            <button className="pill ghost" onClick={() => setDetails(!details)} aria-expanded={details}>
+              <span>{details ? '收起' : '详细信息'}</span>
+              <svg className={details ? 'chevron up' : 'chevron'} viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M4 6.5 8 10.5 12 6.5" />
+              </svg>
+            </button>
+          </div>
+
+          {details && (
+            <section className="details" aria-label="详细信息">
+              <div className="cols">
+                <div>
+                  <small>充电</small>
+                  <b>{!live ? '未知' : battery?.chargeDone ? '已充满' : battery?.charging || battery?.vinPresent ? '充电中' : '未在充电'}</b>
+                  <span>{percent === null ? '电量未知' : `电量 ${percent}%${live ? '' : '（上次读到）'}`}</span>
+                </div>
+                <div>
+                  <small>固件</small>
+                  <b>{ring.fwVersion}</b>
+                  <a href={href('update')}>从文件升级</a>
+                </div>
+                <div>
+                  <small>自动休眠</small>
+                  <b>{idleText(ring.policy.idleTimeoutS)}</b>
+                  <a href={href('rings')}>修改</a>
+                </div>
+              </div>
+              <div className="foot">
+                <span className="grow">{ring.model} · 序列号尾号 {ring.serial.slice(-4)}</span>
+                {live ? <button onClick={() => void sleep()}>让戒指休眠</button> : <span>戒指没有连接时，这里是上次读到的数据</span>}
+              </div>
+            </section>
+          )}
+        </div>
+      </main>
+
+      <button className={`hint reveal${details || nav ? ' gone' : ''}`} onClick={() => setNav('click')}>点击空白处打开菜单</button>
+      <button className="playpause reveal" onClick={() => setPlaying(!playing)} aria-label={playing ? '暂停背景动效' : '播放背景动效'}>
+        {playing ? <i /> : <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0 9 5 1 10Z" fill="#FFFFFF" /></svg>}
+      </button>
+
+      <div className="edge" aria-hidden="true" onMouseEnter={() => nav || setNav('hover')}>
+        <span className="reveal" />
+      </div>
+      {nav && <div className="scrim" aria-hidden="true" onClick={() => setNav('')} />}
+      <Nav current="home" className="drawer" onClose={() => setNav('')} onMouseLeave={() => nav === 'hover' && setNav('')} />
+    </div>
+  );
+}

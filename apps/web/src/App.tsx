@@ -1,0 +1,56 @@
+import { Connect } from './pages/Connect';
+import { DevAdvanced } from './pages/DevAdvanced';
+import { DevLive } from './pages/DevLive';
+import { DevRecord } from './pages/DevRecord';
+import { Home } from './pages/Home';
+import { Rings } from './pages/Rings';
+import { Update } from './pages/Update';
+import { useEffect } from 'react';
+import { go, useRoute } from './route';
+import { dismiss, useRing } from './store';
+
+// A success only needs a glance; a failure stays long enough to read.
+const SHOW_OK_MS = 2600;
+const SHOW_BAD_MS = 7000;
+import { Shell } from './ui/Shell';
+
+const PAGES = {
+  connect: <Connect />,
+  rings: <Rings />,
+  update: <Update />,
+  live: <DevLive />,
+  record: <DevRecord />,
+  advanced: <DevAdvanced />,
+};
+
+export function App() {
+  const route = useRoute();
+  const notice = useRing((state) => state.notice);
+  const known = useRing((state) => state.rings.length > 0);
+  // With no ring yet there is nothing to show at home, so the app goes to the connect page.
+  const page = route === 'home' && !known ? 'connect' : route;
+  useEffect(() => {
+    if (page !== route) go(page);
+  }, [page, route]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(dismiss, notice.ok ? SHOW_OK_MS : SHOW_BAD_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  return (
+    <>
+      {page === 'home' ? (
+        <Home />
+      ) : (
+        <Shell current={page}>{PAGES[page]}</Shell>
+      )}
+      {notice && (
+        <div className={notice.ok ? 'notice ok' : 'notice bad'} role={notice.ok ? 'status' : 'alert'}>
+          <i aria-hidden="true" />
+          <span>{notice.text}</span>
+          <button onClick={dismiss} aria-label="关闭提示">✕</button>
+        </div>
+      )}
+    </>
+  );
+}

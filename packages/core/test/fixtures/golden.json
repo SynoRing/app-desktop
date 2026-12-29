@@ -1,0 +1,922 @@
+{
+ "source": {
+  "generator": "scripts/gen-fixtures.py",
+  "sdkCommit": "eccc7bce7495a1b1aa951aaeead85415f0d88594",
+  "schemaSha256": "f8d0082e55191ee72b8ecd63e7366e5c89e52a8afa2ef7f6b8f8b98b88fc73f4"
+ },
+ "commands": [
+  {
+   "label": "start_stream",
+   "reqId": 1,
+   "body": {
+    "kind": "startStream"
+   },
+   "hex": "08011200"
+  },
+  {
+   "label": "stop_stream",
+   "reqId": 2,
+   "body": {
+    "kind": "stopStream"
+   },
+   "hex": "08021a00"
+  },
+  {
+   "label": "get_device_status",
+   "reqId": 3,
+   "body": {
+    "kind": "getDeviceStatus"
+   },
+   "hex": "08032a00"
+  },
+  {
+   "label": "get_device_time",
+   "reqId": 4294967295,
+   "body": {
+    "kind": "getDeviceTime"
+   },
+   "hex": "08ffffffff0f4200"
+  },
+  {
+   "label": "set_imu_config",
+   "reqId": 5,
+   "body": {
+    "kind": "setImuConfig",
+    "config": {
+     "odrHz": 480,
+     "accelFsG": 8,
+     "gyroFsDps": 1000,
+     "batchSize": 12
+    }
+   },
+   "hex": "0805220a08e003100818e807200c"
+  },
+  {
+   "label": "set_stream_profile idle",
+   "reqId": 6,
+   "body": {
+    "kind": "setStreamProfile",
+    "profile": 0
+   },
+   "hex": "08063200"
+  },
+  {
+   "label": "set_stream_profile record",
+   "reqId": 7,
+   "body": {
+    "kind": "setStreamProfile",
+    "profile": 2
+   },
+   "hex": "080732020802"
+  },
+  {
+   "label": "set_stream_profile custom",
+   "reqId": 8,
+   "body": {
+    "kind": "setStreamProfile",
+    "profile": 4,
+    "custom": {
+     "batchSize": 4,
+     "ciMin": 6,
+     "ciMax": 24,
+     "latency": 3,
+     "phy": 1,
+     "onTxFull": 1,
+     "bufferMs": 250,
+     "motionGateDps": 15
+    }
+   },
+   "hex": "080832150804121108041006181820032801300138fa01400f"
+  },
+  {
+   "label": "set_stream_profile custom defaults",
+   "reqId": 9,
+   "body": {
+    "kind": "setStreamProfile",
+    "profile": 4,
+    "custom": {
+     "batchSize": 2,
+     "ciMin": 6,
+     "ciMax": 12,
+     "latency": 0,
+     "phy": 2,
+     "onTxFull": 0,
+     "bufferMs": 0,
+     "motionGateDps": 0
+    }
+   },
+   "hex": "0809320c0804120808021006180c2802"
+  },
+  {
+   "label": "set_device_name",
+   "reqId": 10,
+   "body": {
+    "kind": "setDeviceName",
+    "name": "我的戒指 R1"
+   },
+   "hex": "080a3a110a0fe68891e79a84e68892e68c87205231"
+  },
+  {
+   "label": "power standby",
+   "reqId": 11,
+   "body": {
+    "kind": "power",
+    "action": 0
+   },
+   "hex": "080b4a00"
+  },
+  {
+   "label": "power ship",
+   "reqId": 12,
+   "body": {
+    "kind": "power",
+    "action": 1
+   },
+   "hex": "080c4a020801"
+  },
+  {
+   "label": "power reboot soft",
+   "reqId": 13,
+   "body": {
+    "kind": "power",
+    "action": 2
+   },
+   "hex": "080d4a020802"
+  },
+  {
+   "label": "power reboot hard",
+   "reqId": 14,
+   "body": {
+    "kind": "power",
+    "action": 3
+   },
+   "hex": "080e4a020803"
+  },
+  {
+   "label": "set_power_policy",
+   "reqId": 15,
+   "body": {
+    "kind": "setPowerPolicy",
+    "policy": {
+     "idleTimeoutS": 1800,
+     "wakeOnTouch": true,
+     "wakeOnMotion": false,
+     "lowBatteryStandby": true
+    }
+   },
+   "hex": "080f520708880e10012001"
+  },
+  {
+   "label": "set_power_policy zeros",
+   "reqId": 16,
+   "body": {
+    "kind": "setPowerPolicy",
+    "policy": {
+     "idleTimeoutS": 0,
+     "wakeOnTouch": false,
+     "wakeOnMotion": true,
+     "lowBatteryStandby": false
+    }
+   },
+   "hex": "081052021801"
+  },
+  {
+   "label": "set_touch_config",
+   "reqId": 17,
+   "body": {
+    "kind": "setTouchConfig",
+    "config": {
+     "enterThreshold": 200,
+     "holdThreshold": 150,
+     "noiseFloor": 30,
+     "releaseMs": 60,
+     "sensitivity": 2
+    }
+   },
+   "hex": "08115a0c08c801109601181e203c2802"
+  }
+ ],
+ "info": [
+  {
+   "label": "full",
+   "hex": "08021210303132333435363738394142434445461a0652696e675631220276332a05322e322e3732100a0a4c534d36445356313658107018013a0f0a074341503132303610671801200642260a0578f001e0031204020408101a08fa01f403e807d00f2001280c32050001020304380148014a0d52696e6756312de68892e68c875090e4d0b287d3aeeefe01",
+   "expected": {
+    "serial": "0123456789ABCDEF",
+    "model": "RingV1",
+    "hwRevision": "v3",
+    "fwVersion": "2.2.7",
+    "protoVersion": 2,
+    "name": "RingV1-戒指",
+    "imu": {
+     "model": "LSM6DSV16X",
+     "id": 112,
+     "present": true,
+     "electrodes": 0
+    },
+    "touch": {
+     "model": "CAP1206",
+     "id": 103,
+     "present": true,
+     "electrodes": 6
+    },
+    "capabilities": {
+     "odrHz": [
+      120,
+      240,
+      480
+     ],
+     "accelFsG": [
+      2,
+      4,
+      8,
+      16
+     ],
+     "gyroFsDps": [
+      250,
+      500,
+      1000,
+      2000
+     ],
+     "batchSize": [
+      1,
+      12
+     ],
+     "profiles": [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "ota": true,
+     "power": {
+      "hardResetOnBattery": false,
+      "shipOnBattery": true
+     }
+    },
+    "bootId": "fedcba9876543210",
+    "address": "AA:BB"
+   }
+  },
+  {
+   "label": "legacy, no caps, no boot id",
+   "hex": "080112034f4c441a0652696e675631220276322a05312e302e30",
+   "expected": {
+    "serial": "OLD",
+    "model": "RingV1",
+    "hwRevision": "v2",
+    "fwVersion": "1.0.0",
+    "protoVersion": 1,
+    "name": "",
+    "imu": {
+     "model": "",
+     "id": 0,
+     "present": false,
+     "electrodes": 0
+    },
+    "touch": {
+     "model": "",
+     "id": 0,
+     "present": false,
+     "electrodes": 0
+    },
+    "capabilities": {
+     "odrHz": [],
+     "accelFsG": [],
+     "gyroFsDps": [],
+     "batchSize": [
+      0,
+      0
+     ],
+     "profiles": [],
+     "ota": false,
+     "power": {
+      "hardResetOnBattery": false,
+      "shipOnBattery": false
+     }
+    },
+    "bootId": null,
+    "address": "AA:BB"
+   }
+  }
+ ],
+ "status": [
+  {
+   "label": "2.2.7 charging with supply monitor",
+   "hex": "084e10011a05322e322e3720c0c407300138f001400448d00f5002580160987570027a04080118018001019001039a010708860e10011801a2010c08b401108c01183220282803a801ef9baf05",
+   "expected": {
+    "battery": {
+     "percent": 78,
+     "charging": true,
+     "vinPresent": true,
+     "chargeDone": false,
+     "low": false,
+     "supplyMv": 1798,
+     "pmicUvlo": false,
+     "warningSources": 0
+    },
+    "streaming": true,
+    "imuConfig": {
+     "odrHz": 240,
+     "accelFsG": 4,
+     "gyroFsDps": 2000,
+     "batchSize": 2
+    },
+    "profile": 1,
+    "link": {
+     "connIntervalMs": 15.0,
+     "latency": 0,
+     "phy": 2
+    },
+    "power": {
+     "wakeReason": "TOUCH",
+     "lastOffReason": "STANDBY"
+    },
+    "drops": 3,
+    "touchConfig": {
+     "enterThreshold": 180,
+     "holdThreshold": 140,
+     "noiseFloor": 50,
+     "releaseMs": 40,
+     "sensitivity": 3
+    },
+    "bootId": "0000000000abcdef",
+    "uptimeMs": 123456
+   }
+  },
+  {
+   "label": "2.2.6 placeholder percent",
+   "hex": "08641a05322e322e36200538f001400448d00f500260bca11868047002",
+   "expected": {
+    "battery": {
+     "percent": null,
+     "charging": false,
+     "vinPresent": false,
+     "chargeDone": false,
+     "low": null,
+     "supplyMv": null,
+     "pmicUvlo": null,
+     "warningSources": 0
+    },
+    "streaming": false,
+    "imuConfig": {
+     "odrHz": 240,
+     "accelFsG": 4,
+     "gyroFsDps": 2000,
+     "batchSize": 2
+    },
+    "profile": 0,
+    "link": {
+     "connIntervalMs": 397.5,
+     "latency": 4,
+     "phy": 2
+    },
+    "power": {
+     "wakeReason": "POWER_ON",
+     "lastOffReason": null
+    },
+    "drops": 0,
+    "touchConfig": null,
+    "bootId": null,
+    "uptimeMs": 5
+   }
+  },
+  {
+   "label": "2.2.7 no estimate, empty supply monitor",
+   "hex": "1a05322e322e3738e003401048fa01500c580260b0ea0170019a0100",
+   "expected": {
+    "battery": {
+     "percent": null,
+     "charging": false,
+     "vinPresent": false,
+     "chargeDone": false,
+     "low": null,
+     "supplyMv": null,
+     "pmicUvlo": null,
+     "warningSources": 0
+    },
+    "streaming": false,
+    "imuConfig": {
+     "odrHz": 480,
+     "accelFsG": 16,
+     "gyroFsDps": 250,
+     "batchSize": 12
+    },
+    "profile": 2,
+    "link": {
+     "connIntervalMs": 30.0,
+     "latency": 0,
+     "phy": 1
+    },
+    "power": {
+     "wakeReason": "POWER_ON",
+     "lastOffReason": null
+    },
+    "drops": 0,
+    "touchConfig": null,
+    "bootId": null,
+    "uptimeMs": 0
+   }
+  },
+  {
+   "label": "2.3.0 over-range percent, low battery, shipped",
+   "hex": "08fa011a09322e332e302d726331208080808080203878400248f4035001580460cc3a680270027a060803100118018801019a01081801200128013002",
+   "expected": {
+    "battery": {
+     "percent": 100,
+     "charging": false,
+     "vinPresent": false,
+     "chargeDone": true,
+     "low": true,
+     "supplyMv": null,
+     "pmicUvlo": true,
+     "warningSources": 2
+    },
+    "streaming": false,
+    "imuConfig": {
+     "odrHz": 120,
+     "accelFsG": 2,
+     "gyroFsDps": 500,
+     "batchSize": 1
+    },
+    "profile": 4,
+    "link": {
+     "connIntervalMs": 7.5,
+     "latency": 2,
+     "phy": 2
+    },
+    "power": {
+     "wakeReason": "CHARGER",
+     "lastOffReason": "SHIP"
+    },
+    "drops": 0,
+    "touchConfig": null,
+    "bootId": null,
+    "uptimeMs": 1099511627776
+   }
+  },
+  {
+   "label": "unparseable version, reset without off record",
+   "hex": "08371a036465767a0408041002",
+   "expected": {
+    "battery": {
+     "percent": null,
+     "charging": false,
+     "vinPresent": false,
+     "chargeDone": false,
+     "low": null,
+     "supplyMv": null,
+     "pmicUvlo": null,
+     "warningSources": 0
+    },
+    "streaming": false,
+    "imuConfig": {
+     "odrHz": 0,
+     "accelFsG": 0,
+     "gyroFsDps": 0,
+     "batchSize": 0
+    },
+    "profile": 0,
+    "link": {
+     "connIntervalMs": 0.0,
+     "latency": 0,
+     "phy": 0
+    },
+    "power": {
+     "wakeReason": "RESET",
+     "lastOffReason": null
+    },
+    "drops": 0,
+    "touchConfig": null,
+    "bootId": null,
+    "uptimeMs": 0
+   }
+  }
+ ],
+ "imu": [
+  {
+   "label": "nominal spacing",
+   "hex": "10f0011807221408c801108f0318808001200128feff0330ffff03221008ffff0310feff03209e02289d02300e220c0802100418062008280a300c28c0843d4088ef99abc5e88c9111",
+   "config": {
+    "odrHz": 240,
+    "accelFsG": 4,
+    "gyroFsDps": 2000,
+    "batchSize": 2
+   },
+   "forceBoundary": false,
+   "expected": {
+    "tDevUs": 1000000,
+    "seq": 7,
+    "odrHz": 240,
+    "streamBoundary": false,
+    "bootId": "1122334455667788",
+    "samples": [
+     {
+      "tDevUs": 1000000,
+      "accelG": [
+       0.012199999999999999,
+       -0.024399999999999998,
+       0.999424
+      ],
+      "gyroDps": [
+       -0.07,
+       2293.69,
+       -2293.76
+      ]
+     },
+     {
+      "tDevUs": 1004167,
+      "accelG": [
+       -3.997696,
+       3.9975739999999997,
+       0.0
+      ],
+      "gyroDps": [
+       10.010000000000002,
+       -10.010000000000002,
+       0.49000000000000005
+      ]
+     },
+     {
+      "tDevUs": 1008333,
+      "accelG": [
+       0.000122,
+       0.000244,
+       0.000366
+      ],
+      "gyroDps": [
+       0.28,
+       0.35000000000000003,
+       0.42000000000000004
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "label": "calibrated spacing, boundary",
+   "hex": "10e0031880d0acf30e221408c801108f0318808001200128feff0330ffff03221008ffff0310feff03209e02289d02300e220c0802100418062008280a300c2880e3d2ffffffff0f300139666666666647a0404001",
+   "config": {
+    "odrHz": 480,
+    "accelFsG": 16,
+    "gyroFsDps": 250,
+    "batchSize": 12
+   },
+   "forceBoundary": false,
+   "expected": {
+    "tDevUs": 9007199254000000,
+    "seq": 4000000000,
+    "odrHz": 480,
+    "streamBoundary": true,
+    "bootId": "0000000000000001",
+    "samples": [
+     {
+      "tDevUs": 9007199254000000,
+      "accelG": [
+       0.048799999999999996,
+       -0.09759999999999999,
+       3.997696
+      ],
+      "gyroDps": [
+       -0.00875,
+       286.71125,
+       -286.72
+      ]
+     },
+     {
+      "tDevUs": 9007199254002084,
+      "accelG": [
+       -15.990784,
+       15.990295999999999,
+       0.0
+      ],
+      "gyroDps": [
+       1.2512500000000002,
+       -1.2512500000000002,
+       0.061250000000000006
+      ]
+     },
+     {
+      "tDevUs": 9007199254004167,
+      "accelG": [
+       0.000488,
+       0.000976,
+       0.001464
+      ],
+      "gyroDps": [
+       0.035,
+       0.043750000000000004,
+       0.052500000000000005
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "label": "forced boundary after reconnect",
+   "hex": "10781801221408c801108f0318808001200128feff0330ffff03282a4002",
+   "config": {
+    "odrHz": 120,
+    "accelFsG": 2,
+    "gyroFsDps": 500,
+    "batchSize": 1
+   },
+   "forceBoundary": true,
+   "expected": {
+    "tDevUs": 42,
+    "seq": 1,
+    "odrHz": 120,
+    "streamBoundary": true,
+    "bootId": "0000000000000002",
+    "samples": [
+     {
+      "tDevUs": 42,
+      "accelG": [
+       0.0060999999999999995,
+       -0.012199999999999999,
+       0.499712
+      ],
+      "gyroDps": [
+       -0.0175,
+       573.4225,
+       -573.44
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "label": "half-way spacing",
+   "hex": "10f0011803221408c801108f0318808001200128feff0330ffff03221008ffff0310feff03209e02289d02300e220c0802100418062008280a300c221408c801108f0318808001200128feff0330ffff03280a39000000000089a3404004",
+   "config": {
+    "odrHz": 240,
+    "accelFsG": 4,
+    "gyroFsDps": 2000,
+    "batchSize": 2
+   },
+   "forceBoundary": false,
+   "expected": {
+    "tDevUs": 10,
+    "seq": 3,
+    "odrHz": 240,
+    "streamBoundary": false,
+    "bootId": "0000000000000004",
+    "samples": [
+     {
+      "tDevUs": 10,
+      "accelG": [
+       0.012199999999999999,
+       -0.024399999999999998,
+       0.999424
+      ],
+      "gyroDps": [
+       -0.07,
+       2293.69,
+       -2293.76
+      ]
+     },
+     {
+      "tDevUs": 2510,
+      "accelG": [
+       -3.997696,
+       3.9975739999999997,
+       0.0
+      ],
+      "gyroDps": [
+       10.010000000000002,
+       -10.010000000000002,
+       0.49000000000000005
+      ]
+     },
+     {
+      "tDevUs": 5011,
+      "accelG": [
+       0.000122,
+       0.000244,
+       0.000366
+      ],
+      "gyroDps": [
+       0.28,
+       0.35000000000000003,
+       0.42000000000000004
+      ]
+     },
+     {
+      "tDevUs": 7512,
+      "accelG": [
+       0.012199999999999999,
+       -0.024399999999999998,
+       0.999424
+      ],
+      "gyroDps": [
+       -0.07,
+       2293.69,
+       -2293.76
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "label": "8 g / 1000 dps",
+   "hex": "10f0011802221408c801108f0318808001200128feff0330ffff03221008ffff0310feff03209e02289d02300e220c0802100418062008280a300c28054003",
+   "config": {
+    "odrHz": 240,
+    "accelFsG": 8,
+    "gyroFsDps": 1000,
+    "batchSize": 3
+   },
+   "forceBoundary": false,
+   "expected": {
+    "tDevUs": 5,
+    "seq": 2,
+    "odrHz": 240,
+    "streamBoundary": false,
+    "bootId": "0000000000000003",
+    "samples": [
+     {
+      "tDevUs": 5,
+      "accelG": [
+       0.024399999999999998,
+       -0.048799999999999996,
+       1.998848
+      ],
+      "gyroDps": [
+       -0.035,
+       1146.845,
+       -1146.88
+      ]
+     },
+     {
+      "tDevUs": 4172,
+      "accelG": [
+       -7.995392,
+       7.9951479999999995,
+       0.0
+      ],
+      "gyroDps": [
+       5.005000000000001,
+       -5.005000000000001,
+       0.24500000000000002
+      ]
+     },
+     {
+      "tDevUs": 8338,
+      "accelG": [
+       0.000244,
+       0.000488,
+       0.000732
+      ],
+      "gyroDps": [
+       0.14,
+       0.17500000000000002,
+       0.21000000000000002
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "touch": [
+  {
+   "label": "touching",
+   "hex": "100118ea0622080650e802be01070028890630ab01",
+   "expected": {
+    "tDevUs": 777,
+    "active": true,
+    "position": 0.437,
+    "sensors": [
+     3,
+     40,
+     180,
+     95,
+     -4,
+     0
+    ],
+    "bootId": "00000000000000ab"
+   }
+  },
+  {
+   "label": "released",
+   "hex": "18012206000000000000288a06",
+   "expected": {
+    "tDevUs": 778,
+    "active": false,
+    "position": null,
+    "sensors": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "bootId": null
+   }
+  },
+  {
+   "label": "active without position",
+   "hex": "10011801220112288b06",
+   "expected": {
+    "tDevUs": 779,
+    "active": true,
+    "position": null,
+    "sensors": [
+     9
+    ],
+    "bootId": null
+   }
+  },
+  {
+   "label": "left edge",
+   "hex": "1001220790030200000000288c06",
+   "expected": {
+    "tDevUs": 780,
+    "active": true,
+    "position": 0.0,
+    "sensors": [
+     200,
+     1,
+     0,
+     0,
+     0,
+     0
+    ],
+    "bootId": null
+   }
+  }
+ ],
+ "events": [
+  {
+   "label": "ack ok",
+   "hex": "0a020805",
+   "expected": {
+    "kind": "ack",
+    "reqId": 5,
+    "status": 0,
+    "detail": ""
+   }
+  },
+  {
+   "label": "ack range error",
+   "hex": "0a0d08ffffffff0f10041a036f6472",
+   "expected": {
+    "kind": "ack",
+    "reqId": 4294967295,
+    "status": 4,
+    "detail": "odr"
+   }
+  },
+  {
+   "label": "log",
+   "hex": "120f080210631a097664642064726f6f70",
+   "expected": {
+    "kind": "log",
+    "log": {
+     "level": 2,
+     "tMs": 99,
+     "text": "vdd droop"
+    }
+   }
+  },
+  {
+   "label": "profile applied",
+   "hex": "1a080801100c20022809",
+   "expected": {
+    "kind": "profileApplied",
+    "reqId": 9,
+    "profile": 1,
+    "link": {
+     "connIntervalMs": 15.0,
+     "latency": 0,
+     "phy": 2
+    }
+   }
+  },
+  {
+   "label": "profile applied, idle",
+   "hex": "1a0710be0218042001",
+   "expected": {
+    "kind": "profileApplied",
+    "reqId": 0,
+    "profile": 0,
+    "link": {
+     "connIntervalMs": 397.5,
+     "latency": 4,
+     "phy": 1
+    }
+   }
+  },
+  {
+   "label": "time reply",
+   "hex": "220e080310e807189c0920effdb6f50d",
+   "expected": {
+    "kind": "timeReply",
+    "reqId": 3,
+    "tDevUs": 1000,
+    "tDevTxUs": 1180,
+    "bootId": "00000000deadbeef"
+   }
+  }
+ ]
+}
