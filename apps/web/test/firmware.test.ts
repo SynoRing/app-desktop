@@ -4,8 +4,9 @@ import type { FirmwareBridge, FirmwareFileRef } from '../src/ble/desktop';
 import { checkFirmware, demoImage, noteLines, offerFor, outside, setAutoDownload, skipVersion, useFirmware } from '../src/firmware/catalogue';
 import { batteryFor, cancelInstall, checksFor, install, installOffered, installWaits, useInstall } from '../src/firmware/install';
 import { answerLater, answerSkip, consider, resetPrompts, usePrompt } from '../src/firmware/prompt';
-import { hex, readFirmwareImage, sha256 } from '@synolabs/ringsdk/firmware';
-import { attach, disconnect, useRing, type SavedRing } from '../src/store';
+import { RingBusy } from '@synolabs/ringsdk';
+import { hex, readFirmwareImage, readImageSlots, sha256 } from '@synolabs/ringsdk/firmware';
+import { attach, currentSession, disconnect, useRing, type SavedRing } from '../src/store';
 
 const REAL: SavedRing = {
   serial: 'A1B2C3D4E5F60001', name: 'SynoRing_0001', model: 'SynoRing', hwRevision: 'ringv4-b', fwVersion: '0.2.0-dev', deviceId: 'dev-1',
@@ -166,6 +167,23 @@ describe('updating a ring', () => {
     expect(useFirmware.getState().updated[SIM]).toBe('0.2.0');
     expect(offerFor(saved())).toBeNull();
     expect(sim.firmware.slots.map((slot) => slot.version)).toEqual(['0.2.0', '0.1.0']);
+  });
+
+  it('is not disturbed by the update page reading the slots when the update is started', async () => {
+    // The page reads the slots as it opens (src/pages/Update.tsx, useSlots). With SDK 0.2.0, that read ended the
+    // notifications of the update that had started meanwhile, which then failed with "requests of 20 bytes".
+    const sim = ring({ rebootMs: 60, responseDelayMs: 15 });
+    await attach(sim);
+    const session = currentSession()!;
+    const page = readImageSlots(session);
+    const done = installOffered(SIM);
+    expect((await page).map((slot) => slot.version)).toEqual(['0.1.0']);
+    // While it runs, the slots are not to be had, which the page takes as "not known".
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    await expect(readImageSlots(session)).rejects.toBeInstanceOf(RingBusy);
+    expect(await done).toBe(true);
+    expect(useInstall.getState()).toMatchObject({ phase: 'done', to: '0.2.0', failure: null });
+    expect(saved().fwVersion).toBe('0.2.0');
   });
 
   it('goes on with the upload after the link dropped in the middle', async () => {
