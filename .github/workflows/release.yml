@@ -43,7 +43,17 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
-      - name: Pack and publish
-        run: pnpm --filter @synoring/desktop release
+      - name: Pack
+        run: pnpm --filter @synoring/desktop dist
+      # The release is made here in one step and not by electron-builder: its own publishing created the
+      # release twice at the same moment for v0.1.0 and left it with the block map alone.
+      - name: Publish the release
+        working-directory: apps/desktop/release
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test -s latest.yml
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "Syno Ring $version" \
+            "Syno-Ring-Setup-$version.exe" "Syno-Ring-Setup-$version.exe.blockmap" latest.yml
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}

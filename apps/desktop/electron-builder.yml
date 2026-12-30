@@ -21,9 +21,9 @@ nsis:
   perMachine: false
   artifactName: Syno-Ring-Setup-${version}.${ext}
 # Where the installed app looks for a newer version. The repository is public, so it needs no token to read.
-# A release is published straight away: the app does not see drafts.
+# This also makes the build write latest.yml. Nothing is published from here: the release workflow attaches the
+# installer, its block map and latest.yml to the GitHub release itself.
 publish:
   provider: github
   owner: SynoRing
   repo: app-desktop
-  releaseType: release
