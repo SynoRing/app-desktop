@@ -39,6 +39,7 @@ const FAILURE: Record<Failure, string> = {
   silent: t('戒指没有送来触摸读数。'),
   disconnected: t('戒指断开了连接。'),
   streaming: t('实时数据或录制正在进行，请先停止再校准。'),
+  updating: t('戒指正在更新固件，更新完再校准。'),
   unsupported: t('这枚戒指的固件不支持调节触摸设置。'),
   error: t('校准没有完成。'),
 };

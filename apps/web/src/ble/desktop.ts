@@ -21,6 +21,31 @@ export interface UpdateState {
   detail: string | null;
 }
 
+/** A firmware image as a release lists it (src/firmware/manifest.ts, FirmwareFile). */
+export interface FirmwareFileRef {
+  file: string;
+  url: string;
+  size: number;
+  sha256: string;
+}
+
+/** What the shell does about ring firmware: it reads the release list and keeps the files (apps/desktop/firmware.mjs). */
+export interface FirmwareBridge {
+  /**
+   * Read the newest release's manifest and its notes. `manifest` is null when nothing has been released yet.
+   * What comes back is from the network and is checked by the page (src/firmware/manifest.ts).
+   */
+  check(): Promise<{ ok: true; manifest: unknown; notes: string | null } | { ok: false; detail: string }>;
+  /** Whether this file is on the computer, whole and with the checksum the release gives. */
+  has(file: FirmwareFileRef): Promise<boolean>;
+  /** Fetch the file and check it. `bad` when what arrived is not what the release describes; it is deleted then. */
+  download(file: FirmwareFileRef): Promise<{ ok: true } | { ok: false; bad: boolean; detail: string }>;
+  /** Progress of the downloads. Returns the unsubscriber. */
+  onProgress(listener: (progress: { file: string; received: number; size: number }) => void): () => void;
+  /** The file's bytes, checked once more, or null when it is not there any longer. */
+  read(file: FirmwareFileRef): Promise<Uint8Array | null>;
+}
+
 export interface DesktopBridge {
   /** Devices seen so far by the scan that `navigator.bluetooth.requestDevice` started. Returns the unsubscriber. */
   onDevices(listener: (devices: NearbyDevice[]) => void): () => void;
@@ -41,6 +66,8 @@ export interface DesktopBridge {
     /** Close the app, put the downloaded version in place and start it again. */
     install(): void;
   };
+  /** Absent in a shell from before the app looked for ring firmware. */
+  firmware?: FirmwareBridge;
 }
 
 export const desktop: DesktopBridge | null = (globalThis as { synoDesktop?: DesktopBridge }).synoDesktop ?? null;

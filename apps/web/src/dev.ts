@@ -3,7 +3,7 @@ import { DEFAULT_IMU_CONFIG, StreamProfile as LinkProfile, type ImuBatch, type L
 import { create } from 'zustand';
 import { DEVELOPER, load, save } from './persist';
 import { saveRecording, type RecordingData, type RecordingMark, type RecordingMeta } from './recordings';
-import { currentSession, describe, notify, onSession, useRing } from './store';
+import { currentSession, describe, hold, notify, onSession, useRing } from './store';
 import { t } from './i18n';
 
 export type StreamProfile = 'realtime' | 'record';
@@ -224,6 +224,10 @@ useRing.subscribe((state, before) => {
 });
 
 function online(): RingSession | null {
+  if (hold.firmware) {
+    notify(t('戒指正在更新固件，更新完再试。'));
+    return null;
+  }
   const session = currentSession();
   if (session?.isConnected) return session;
   notify(t('戒指没有连接。'));

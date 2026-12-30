@@ -1,5 +1,6 @@
 import type { MouseEventHandler } from 'react';
 import { useDev } from '../dev';
+import { offerFor, useFirmware } from '../firmware/catalogue';
 import { href, type Route } from '../route';
 import { statusLine, useRing } from '../store';
 import { useUpdate } from '../update';
@@ -14,6 +15,11 @@ export function Nav({ current, className, onClose, onMouseLeave }: { current: Ro
   const page = (...routes: Route[]) => (routes.includes(current) ? 'page' : undefined);
   const developer = useDev((state) => state.enabled);
   const updateReady = useUpdate((state) => state?.phase === 'ready');
+  const firmware = useFirmware();
+  const firmwareReady = useRing((state) => state.rings).some((ring) => {
+    const offer = offerFor(ring, firmware);
+    return offer !== null && offer.state === 'ready' && !offer.quiet && !offer.needsApp;
+  });
   return (
     <nav className={`nav ${className}`} aria-label={t('主导航')} onMouseLeave={onMouseLeave}>
       <div className="top">
@@ -24,7 +30,10 @@ export function Nav({ current, className, onClose, onMouseLeave }: { current: Ro
       </div>
       <div className="navlinks">
         <a href={href('home')} aria-current={page('home')} onClick={onClose}>{t('首页')}</a>
-        <a href={href('rings')} aria-current={page('rings', 'update')}>{t('我的戒指')}</a>
+        <a href={href('rings')} aria-current={page('rings', 'update', 'update-file')}>
+          {t('我的戒指')}
+          {firmwareReady && <i className="badge" role="img" aria-label={t('有新固件可以安装')} />}
+        </a>
         <a href={href('connect')} aria-current={page('connect')}>{t('连接戒指')}</a>
         <a href={href('settings')} aria-current={page('settings')}>
           {t('设置')}

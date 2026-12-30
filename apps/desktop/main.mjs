@@ -2,6 +2,7 @@
 // which is to choose a Bluetooth device without the browser's own chooser.
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import path from 'node:path';
+import { startFirmware } from './firmware.mjs';
 import { startUpdates } from './update.mjs';
 
 // Run from the sources this is apps/desktop; installed, it is the packed app, which carries the built page with it
@@ -106,6 +107,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     createWindow();
     startUpdates(() => win);
+    startFirmware(() => win);
     app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
   });
   app.on('window-all-closed', () => process.platform !== 'darwin' && app.quit());

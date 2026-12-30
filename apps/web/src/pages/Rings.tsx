@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { checkFirmware, offerFor, useFirmware } from '../firmware/catalogue';
+import { installing, useInstall } from '../firmware/install';
 import { go, href } from '../route';
 import type { PowerPolicy } from '@synolabs/ringsdk';
 import { connectSaved, describe, forget, notify, reboot, rename, select, setPolicy, setSensitivity, ship, sleep, statusLine, useRing, type SavedRing } from '../store';
 import { mark } from '../ui/Logo';
 import { Switch } from '../ui/Switch';
 import { t } from '../i18n';
+import { whenText } from './Update';
 
 // Header heights (open, collapsed), side padding, ring top, ring sizes (selected, others, collapsed), spacing.
 const H0 = 440, H1 = 84, PAD = 48, TOP = 96, SS = 168, SO = 120, S1 = 48, GAP = 220;
@@ -24,6 +27,63 @@ const IDLE: Array<[string, number]> = [[t('5 分钟'), 300], [t('10 分钟'), 60
  * The rings and their settings are one page: a row of rings on top, and scrolling down shrinks the selected
  * ring into a bar and brings up its settings.
  */
+/** The ring's firmware, whether there is a newer one, and the way to it. */
+function FirmwareRow({ ring }: { ring: SavedRing }) {
+  const firmware = useFirmware();
+  const install = useInstall();
+  const offer = offerFor(ring, firmware);
+  const about = <span className="note">{t('硬件 {hwRevision} · 序列号 {serial}', { hwRevision: ring.hwRevision, serial: ring.serial })}</span>;
+
+  if (install.serial === ring.serial && installing(install)) {
+    return (
+      <div className="row">
+        <div className="what">
+          <span>{t('固件 {from} → {to}', { from: install.from, to: install.to })}</span>
+          <span className="note" role="status">{t('正在更新 {percent}%', { percent: install.percent })}</span>
+        </div>
+        <a className="pill ghost small" href={href(install.source === 'file' ? 'update-file' : 'update')}>{t('查看')}</a>
+      </div>
+    );
+  }
+  if (offer) {
+    const standing = offer.needsApp
+      ? t('要先更新应用，才能装这一版固件。')
+      : offer.state === 'ready'
+        ? t('已经下载到这台电脑，可以安装。')
+        : offer.state === 'downloading'
+          ? t('正在下载到这台电脑… {percent}%', { percent: offer.percent })
+          : offer.state === 'waiting'
+            ? t('还没有下载。')
+            : t('下载没有成功，可以再试一次。');
+    return (
+      <div className="row">
+        <div className="what">
+          <span>{t('固件 {fwVersion} · 有新版本 {version}', { fwVersion: ring.fwVersion, version: offer.version })}</span>
+          <span className={offer.state === 'ready' && !offer.needsApp ? 'note ok' : offer.state === 'failed' || offer.state === 'bad' ? 'note warn' : 'note'} role="status">{standing}</span>
+          {about}
+        </div>
+        <a className={offer.state === 'ready' && !offer.needsApp ? 'pill solid small' : 'pill ghost small'} href={href('update')}>{offer.state === 'ready' && !offer.needsApp ? t('更新') : t('查看')}</a>
+      </div>
+    );
+  }
+  // Only the desktop app looks for firmware by itself, and only for real rings.
+  const checks = firmware.canCheck && !ring.simulated;
+  return (
+    <div className="row">
+      <div className="what">
+        <span>{checks && firmware.checkedAt !== null && !firmware.failed ? t('固件 {fwVersion} · 已是最新', { fwVersion: ring.fwVersion }) : t('固件 {fwVersion}', { fwVersion: ring.fwVersion })}</span>
+        {checks && firmware.failed && <span className="note warn" role="status">{t('检查更新没有成功：{detail}。会自动再试。', { detail: firmware.failed })}</span>}
+        {checks && !firmware.failed && firmware.checkedAt !== null && <span className="note">{t('上次检查：{when}', { when: whenText(firmware.checkedAt) })}</span>}
+        {about}
+      </div>
+      <div className="choices">
+        {checks && <button className="pill ghost small" aria-busy={firmware.checking} onClick={() => void checkFirmware(true)}>{firmware.failed ? t('再试一次') : t('检查更新')}</button>}
+        <a className="pill ghost small" href={href('update')}>{t('固件更新')}</a>
+      </div>
+    </div>
+  );
+}
+
 export function Rings() {
   const state = useRing();
   const { rings } = state;
@@ -271,13 +331,7 @@ export function Rings() {
 
           <section className="group">
             <h2>{t('固件与电源')}</h2>
-            <div className="row">
-              <div className="what">
-                <span>{t('固件 {fwVersion}', { fwVersion: ring.fwVersion })}</span>
-                <span className="note">{t('硬件 {hwRevision} · 序列号 {serial}', { hwRevision: ring.hwRevision, serial: ring.serial })}</span>
-              </div>
-              <a className="pill ghost small" href={href('update')}>{t('从文件升级')}</a>
-            </div>
+            <FirmwareRow ring={ring} />
             <div className="row">
               <div className="what">
                 <span>{t('电源')}</span>

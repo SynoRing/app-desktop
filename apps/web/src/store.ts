@@ -6,6 +6,7 @@ import {
   RingNotFound,
   RingSession,
   RingTimeoutError,
+  formatProtocolVersion,
   type DeviceInfo,
   type DeviceStatus,
   type PowerPolicy,
@@ -14,6 +15,7 @@ import {
 import { SimulatedRing, type SimulatedRingOptions } from '@synolabs/ringsdk/sim';
 import { create } from 'zustand';
 import { desktop } from './ble/desktop';
+import { EarlyFirmwareLink } from './ble/early';
 import { WebBluetoothTransport, bluetoothAvailable, rememberedRing, requestRing, type BluetoothDeviceLike } from '@synolabs/ringsdk/web-bluetooth';
 import { load, RINGS, save, WANTED } from './persist';
 import { t } from './i18n';
@@ -38,6 +40,9 @@ export const waits = {
   openMs: 15_000,
 };
 
+/** Set while firmware is being put on the ring (src/firmware/install.ts): streams and calibration wait until it is done. */
+export const hold = { firmware: false };
+
 export interface SavedRing {
   serial: string;
   name: string;
@@ -53,6 +58,8 @@ export interface SavedRing {
   /** The app sent this ring to sleep and has not seen it since: 'STANDBY', 'SHIP' or null. */
   asleep: string | null;
   simulated: boolean;
+  /** At its last connection the ring ran the firmware from before the public protocol (src/ble/early.ts). */
+  early?: boolean;
 }
 
 /** A short message for the person: what just worked, or what went wrong. */
@@ -108,6 +115,8 @@ const get = useRing.getState;
 
 let session: RingSession | null = null;
 let transport: Transport | null = null;
+// What the session talks through: `transport`, with the description of a ring on early firmware brought into today's form.
+let through: EarlyFirmwareLink | null = null;
 let listeners: Array<() => void> = [];
 const watchers = new Set<(session: RingSession) => void>();
 
@@ -176,6 +185,7 @@ async function release(): Promise<void> {
   const old = session;
   session = null;
   transport = null;
+  through = null;
   for (const off of listeners) off();
   listeners = [];
   if (old) await old.close().catch(() => {});
@@ -184,6 +194,7 @@ async function release(): Promise<void> {
 
 function mirror(info: DeviceInfo, status: DeviceStatus, transport: Transport): void {
   const known = get().rings.find((ring) => ring.serial === info.serial);
+  const reported = through?.reported ?? null;
   const ring: SavedRing = {
     serial: info.serial,
     name: info.name,
@@ -196,9 +207,12 @@ function mirror(info: DeviceInfo, status: DeviceStatus, transport: Transport): v
     sensitivity: status.touchConfig?.sensitivity ?? known?.sensitivity ?? null,
     asleep: null,
     simulated: transport instanceof SimulatedRing,
+    early: reported !== null,
   };
   const rings = known ? get().rings.map((old) => (old.serial === ring.serial ? ring : old)) : [...get().rings, ring];
-  set({ rings, selected: ring.serial, active: ring.serial, opening: null, info, status, link: 'online', seeking: false });
+  // The pages show the protocol the ring itself reported; the session works with what early firmware is presented as.
+  const shown = reported === null ? info : { ...info, protocol: formatProtocolVersion(reported) };
+  set({ rings, selected: ring.serial, active: ring.serial, opening: null, info: shown, status, link: 'online', seeking: false });
   save(RINGS, rings);
   want(ring.serial);
 }
@@ -206,9 +220,11 @@ function mirror(info: DeviceInfo, status: DeviceStatus, transport: Transport): v
 async function open(link: Transport): Promise<void> {
   await release();
   set({ link: 'connecting', opening: link.address, notice: null });
-  const next = new RingSession(link);
+  const early = new EarlyFirmwareLink(link);
+  const next = new RingSession(early);
   session = next;
   transport = link;
+  through = early;
   for (const watcher of watchers) watcher(next);
   listeners = [
     next.on('status', (status) => {
@@ -271,10 +287,19 @@ export const DEMO_RINGS: Array<SimulatedRingOptions & { name: string; serial: st
   { name: 'SynoRing_01F4', serial: 'SIM00000000001F4', rssi: -80, protoVersion: 1 },
 ];
 
+// Firmware "installed" on a demo ring since the page was opened: a demo ring is made anew for every connection.
+const demoFirmware = new Map<string, Pick<SimulatedRingOptions, 'fwVersion' | 'protoVersion'>>();
+
+/** From now on this demo ring reports this firmware (src/firmware/install.ts). */
+export function setDemoFirmware(serial: string, fwVersion: string, protoVersion: number): void {
+  demoFirmware.set(serial, { fwVersion, protoVersion });
+}
+
 export function simulated(serial: string): Transport {
   const saved = get().rings.find((ring) => ring.serial === serial);
   const options: SimulatedRingOptions = DEMO_RINGS.find((ring) => ring.serial === serial) ?? { serial };
-  return new SimulatedRing({ ...options, name: saved?.name ?? options.name, responseDelayMs: 120 });
+  // Away for a moment when it restarts, as a ring is, so that a firmware update shows its restart.
+  return new SimulatedRing({ ...options, ...demoFirmware.get(serial), name: saved?.name ?? options.name, responseDelayMs: 120, rebootMs: 2500 });
 }
 
 /** Connect a ring found over Bluetooth. Needs a click, because the platform asks which device. */

@@ -1,12 +1,13 @@
 {
   "name": "@synoring/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "main": "main.mjs",
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
+    "test": "node --test \"test/*.test.mjs\"",
     "stage": "node build.mjs",
     "dist": "node build.mjs && electron-builder --win --publish never"
   },

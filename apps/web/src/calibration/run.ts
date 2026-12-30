@@ -9,7 +9,7 @@ import { AckStatus, RingCommandError, RingTimeoutError, type RingSession, type T
 import { create } from 'zustand';
 import { useDev } from '../dev';
 import { TOUCH_RESTORE, load, save } from '../persist';
-import { currentSession, describe, notify, useRing } from '../store';
+import { currentSession, describe, hold, notify, useRing } from '../store';
 import { t } from '../i18n';
 import {
   CLIPPED,
@@ -37,7 +37,7 @@ import {
 export type Phase = 'idle' | 'rest' | 'sweep' | 'adjust' | 'writing' | 'done' | 'failed';
 /** Guidance while a step waits for the person: lift the finger, nothing felt, too fast, not end to end. */
 export type Hint = 'lift' | 'none' | 'slower' | 'partial' | null;
-export type Failure = 'still' | 'untouched' | 'timeout' | 'weak' | 'silent' | 'disconnected' | 'streaming' | 'unsupported' | 'error';
+export type Failure = 'still' | 'untouched' | 'timeout' | 'weak' | 'silent' | 'disconnected' | 'streaming' | 'updating' | 'unsupported' | 'error';
 /** How the baseline was taken: the ring's own command, a change of gain, or going to another gain and back. */
 export type Baseline = 'command' | 'gain' | 'toggle';
 
@@ -535,6 +535,7 @@ export async function startCalibration(): Promise<void> {
   if (!before) return fail('unsupported');
   // A stream sets the link and the motion gate its own way; the two would get in each other's way.
   if (useDev.getState().stream) return fail('streaming');
+  if (hold.firmware) return fail('updating');
 
   const token = (run += 1);
   const serial = session.info.serial;

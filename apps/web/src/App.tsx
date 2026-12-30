@@ -7,6 +7,7 @@ import { Home } from './pages/Home';
 import { Rings } from './pages/Rings';
 import { Settings } from './pages/Settings';
 import { Update } from './pages/Update';
+import { UpdateFile } from './pages/UpdateFile';
 import { useEffect } from 'react';
 import { go, useRoute } from './route';
 import { dismiss, useRing } from './store';
@@ -14,6 +15,7 @@ import { dismiss, useRing } from './store';
 // A success only needs a glance; a failure stays long enough to read.
 const SHOW_OK_MS = 2600;
 const SHOW_BAD_MS = 7000;
+import { FirmwarePrompt } from './ui/FirmwarePrompt';
 import { Shell } from './ui/Shell';
 import { t } from './i18n';
 
@@ -21,6 +23,7 @@ const PAGES = {
   connect: <Connect />,
   rings: <Rings />,
   update: <Update />,
+  'update-file': <UpdateFile />,
   settings: <Settings />,
   live: <DevLive />,
   record: <DevRecord />,
@@ -50,6 +53,7 @@ export function App() {
       ) : (
         <Shell current={page}>{PAGES[page]}</Shell>
       )}
+      <FirmwarePrompt />
       {notice && (
         <div className={notice.ok ? 'notice ok' : 'notice bad'} role={notice.ok ? 'status' : 'alert'}>
           <i aria-hidden="true" />

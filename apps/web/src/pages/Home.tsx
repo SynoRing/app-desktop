@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { href } from '../route';
 import type { SceneName } from '../scene/scene.js';
+import { offerFor, useFirmware } from '../firmware/catalogue';
 import { Drift } from '../scene/Drift';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { Threads } from '../scene/Threads';
 import { connectSaved, describe, notify, sleep, statusLine, useRing } from '../store';
+import { FirmwarePill } from '../ui/FirmwarePill';
 import { Logo } from '../ui/Logo';
 import { Nav } from '../ui/Nav';
 import { t } from '../i18n';
@@ -34,6 +36,7 @@ function useReducedMotion(): boolean {
 export function Home() {
   const state = useRing();
   const ring = state.rings.find((saved) => saved.serial === (state.active ?? state.selected)) ?? state.rings[0];
+  const offer = offerFor(ring, useFirmware());
   const reduced = useReducedMotion();
   const [awake, setAwake] = useState(false);
   const [details, setDetails] = useState(false);
@@ -119,6 +122,7 @@ export function Home() {
               <span className={line.on ? 'dot on' : 'dot'} />
               <span>{line.text}</span>
             </p>
+            <FirmwarePill ring={ring} />
           </div>
 
           <div className="actions reveal">
@@ -148,7 +152,7 @@ export function Home() {
                 <div>
                   <small>{t('固件')}</small>
                   <b>{ring.fwVersion}</b>
-                  <a href={href('update')}>{t('从文件升级')}</a>
+                  <a href={href('update')}>{offer ? t('更新到 {version}', { version: offer.version }) : t('固件更新')}</a>
                 </div>
                 <div>
                   <small>{t('自动休眠')}</small>

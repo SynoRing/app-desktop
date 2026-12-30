@@ -16,6 +16,9 @@ export const LANGUAGE = 'synoring.language.v1';
 /** Whether the developer pages are shown. */
 export const DEVELOPER = 'synoring.developer.v1';
 
+/** Ring firmware: the newest release seen, when it was looked for, the two switches, and versions passed on (src/firmware/catalogue.ts). */
+export const FIRMWARE = 'synoring.firmware.v1';
+
 const memory = new Map<string, string>();
 
 function storage(): Pick<Storage, 'getItem' | 'setItem'> {

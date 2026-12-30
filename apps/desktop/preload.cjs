@@ -21,4 +21,15 @@ contextBridge.exposeInMainWorld('synoDesktop', {
     check: () => ipcRenderer.send('update:check'),
     install: () => ipcRenderer.send('update:install'),
   },
+  firmware: {
+    check: () => ipcRenderer.invoke('firmware:check'),
+    has: (file) => ipcRenderer.invoke('firmware:has', file),
+    download: (file) => ipcRenderer.invoke('firmware:download', file),
+    onProgress(listener) {
+      const handler = (_event, progress) => listener(progress);
+      ipcRenderer.on('firmware:progress', handler);
+      return () => ipcRenderer.removeListener('firmware:progress', handler);
+    },
+    read: (file) => ipcRenderer.invoke('firmware:read', file),
+  },
 });

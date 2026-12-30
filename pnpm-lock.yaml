@@ -36,8 +36,8 @@ importers:
         specifier: ^6.0.0
         version: 6.0.0
       '@synolabs/ringsdk':
-        specifier: ^0.1.0
-        version: 0.1.0
+        specifier: ^0.2.0
+        version: 0.2.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -437,8 +437,8 @@ packages:
     resolution: {integrity: sha512-t09vSN3MdfsyCHoFcTRCH/iUtG7OJ0CsjzB8cjAmKc/va/kIgeDI/TxsigdncE/4be734m0cvIYwNaV4i2XqAw==}
     engines: {node: '>=10'}
 
-  '@synolabs/ringsdk@0.1.0':
-    resolution: {integrity: sha512-mFkRhGfz9EPk1JyMpvsMuf0+iMjV5+86TANH+aTWWClYT0mLjgvlNytf7I7E6vStNuO64AWRA7gcWLZ369aWgw==}
+  '@synolabs/ringsdk@0.2.0':
+    resolution: {integrity: sha512-gZG/qAhI0wHcB8Eexoefn8WbFJTMEfvKG0g/LZvgyAc4gPgAOvkauTBZrAyiaXsfKfMyESFxpgvtF/qdZRxgaA==}
     engines: {node: '>=18'}
     hasBin: true
 
@@ -2136,7 +2136,7 @@ snapshots:
 
   '@sindresorhus/is@4.6.0': {}
 
-  '@synolabs/ringsdk@0.1.0':
+  '@synolabs/ringsdk@0.2.0':
     dependencies:
       '@bufbuild/protobuf': 2.17.0
 
