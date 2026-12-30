@@ -2,7 +2,7 @@
  "source": {
   "generator": "scripts/gen-fixtures.py",
   "sdkCommit": "eccc7bce7495a1b1aa951aaeead85415f0d88594",
-  "schemaSha256": "f8d0082e55191ee72b8ecd63e7366e5c89e52a8afa2ef7f6b8f8b98b88fc73f4"
+  "schemaSha256": "cce214aa112d6ffccdd54c815ad5a2788b0f08c8f4b35d411eb9cacec03e4af0"
  },
  "commands": [
   {
@@ -190,10 +190,51 @@
      "holdThreshold": 150,
      "noiseFloor": 30,
      "releaseMs": 60,
-     "sensitivity": 2
+     "sensitivity": 2,
+     "electrodeSensitivityOffset": null,
+     "electrodeGainPct": null
     }
    },
    "hex": "08115a0c08c801109601181e203c2802"
+  },
+  {
+   "label": "set_touch_config per electrode",
+   "reqId": 19,
+   "body": {
+    "kind": "setTouchConfig",
+    "config": {
+     "enterThreshold": 128,
+     "holdThreshold": 89,
+     "noiseFloor": 32,
+     "releaseMs": 40,
+     "sensitivity": 2,
+     "electrodeSensitivityOffset": [
+      -1,
+      -1,
+      0,
+      0,
+      0,
+      1
+     ],
+     "electrodeGainPct": [
+      222,
+      100,
+      125,
+      100,
+      25,
+      400
+     ]
+    }
+   },
+   "hex": "08135a1d088001105918202028280232060101000000023a08de01647d64199003"
+  },
+  {
+   "label": "recalibrate_touch",
+   "reqId": 18,
+   "body": {
+    "kind": "recalibrateTouch"
+   },
+   "hex": "08126200"
   }
  ],
  "info": [
@@ -252,7 +293,8 @@
      "power": {
       "hardResetOnBattery": false,
       "shipOnBattery": true
-     }
+     },
+     "qvar": false
     },
     "bootId": "fedcba9876543210",
     "address": "AA:BB"
@@ -293,7 +335,8 @@
      "power": {
       "hardResetOnBattery": false,
       "shipOnBattery": false
-     }
+     },
+     "qvar": false
     },
     "bootId": null,
     "address": "AA:BB"
@@ -338,10 +381,71 @@
      "holdThreshold": 140,
      "noiseFloor": 50,
      "releaseMs": 40,
-     "sensitivity": 3
+     "sensitivity": 3,
+     "electrodeSensitivityOffset": null,
+     "electrodeGainPct": null
     },
     "bootId": "0000000000abcdef",
     "uptimeMs": 123456
+   }
+  },
+  {
+   "label": "2.2.9 with per-electrode touch tuning",
+   "hex": "083d1a09322e322e392d73646b202a38f001400448d00f500260bca11868047002a2011d088001105918202028280232060101000000023a08de01647d64199003",
+   "expected": {
+    "battery": {
+     "percent": 61,
+     "charging": false,
+     "vinPresent": false,
+     "chargeDone": false,
+     "low": null,
+     "supplyMv": null,
+     "pmicUvlo": null,
+     "warningSources": 0
+    },
+    "streaming": false,
+    "imuConfig": {
+     "odrHz": 240,
+     "accelFsG": 4,
+     "gyroFsDps": 2000,
+     "batchSize": 2
+    },
+    "profile": 0,
+    "link": {
+     "connIntervalMs": 397.5,
+     "latency": 4,
+     "phy": 2
+    },
+    "power": {
+     "wakeReason": "POWER_ON",
+     "lastOffReason": null
+    },
+    "drops": 0,
+    "touchConfig": {
+     "enterThreshold": 128,
+     "holdThreshold": 89,
+     "noiseFloor": 32,
+     "releaseMs": 40,
+     "sensitivity": 2,
+     "electrodeSensitivityOffset": [
+      -1,
+      -1,
+      0,
+      0,
+      0,
+      1
+     ],
+     "electrodeGainPct": [
+      222,
+      100,
+      125,
+      100,
+      25,
+      400
+     ]
+    },
+    "bootId": null,
+    "uptimeMs": 42
    }
   },
   {

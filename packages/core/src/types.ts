@@ -63,6 +63,8 @@ export interface Capabilities {
   profiles: StreamProfile[];
   ota: boolean;
   power: { hardResetOnBattery: boolean; shipOnBattery: boolean };
+  /** Firmware 2.2.8+: a Qvar electrode is wired (ringv1.proto, Capabilities.qvar). */
+  qvar: boolean;
 }
 
 export interface DeviceInfo {
@@ -117,13 +119,28 @@ export interface PowerPolicy {
   lowBatteryStandby: boolean;
 }
 
-/** sensitivity: 0..3, where 3 is the lowest hardware gain. */
+/** How many electrodes the touch strip has; per-electrode lists have this many entries. */
+export const TOUCH_ELECTRODES = 6;
+
+/**
+ * sensitivity: 0..3, where 3 is the lowest hardware gain.
+ *
+ * The two lists tune each electrode by itself, left to right like TouchFrame.sensors, and need firmware 2.2.9
+ * (ringv1/proto/ringv1.proto:194-204, ringsdk/docs/touch-tuning.md "逐电极调整").
+ * electrodeSensitivityOffset is added to `sensitivity` for that electrode's chip setting; every sum has to stay
+ * within 0..3, and a change of any sum restarts the chip like a change of `sensitivity`.
+ * electrodeGainPct, 25..400 with 100 for no change, is what the ring multiplies that electrode's count by before
+ * it applies the thresholds and works out the position; TouchFrame.sensors stay as the chip read them.
+ * Read back, the lists are null on firmware without them. In a request, leaving a list out keeps the ring's values.
+ */
 export interface TouchConfig {
   enterThreshold: number;
   holdThreshold: number;
   noiseFloor: number;
   releaseMs: number;
   sensitivity: number;
+  electrodeSensitivityOffset?: number[] | null;
+  electrodeGainPct?: number[] | null;
 }
 
 export interface DeviceStatus {
@@ -209,7 +226,8 @@ export type CommandBody =
   | { kind: 'setDeviceName'; name: string }
   | { kind: 'power'; action: PowerAction }
   | { kind: 'setPowerPolicy'; policy: PowerPolicy }
-  | { kind: 'setTouchConfig'; config: TouchConfig };
+  | { kind: 'setTouchConfig'; config: TouchConfig }
+  | { kind: 'recalibrateTouch' };
 
 export type RingEvent =
   | { kind: 'ack'; reqId: number; status: number; detail: string }

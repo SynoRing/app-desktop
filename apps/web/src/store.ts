@@ -218,8 +218,24 @@ export async function attach(transport: Transport): Promise<void> {
 
 /** The simulated rings demo mode can find. The last one speaks an old protocol, to show that failure. */
 export const DEMO_RINGS: Array<SimulatedRingOptions & { name: string; serial: string; rssi: number }> = [
-  { name: 'RingV1-7A90', serial: 'SIM0000000007A90', rssi: -52 },
-  { name: 'RingV1-3C12', serial: 'SIM0000000003C12', rssi: -71, batteryPct: 41, fwVersion: '2.2.6' },
+  // Firmware that sets each electrode by itself, and a strip put together unevenly: the readings fall off towards
+  // the right end, and the last electrode sits so far from the shell that a sweep cannot reach it.
+  {
+    name: 'RingV1-7A90',
+    serial: 'SIM0000000007A90',
+    rssi: -52,
+    fwVersion: '2.2.9',
+    touch: { signal: 150, shares: [1, 0.97, 0.92, 0.84, 0.7, 0.4], noise: 3, drift: [6, 0, 9, 3, 0, 5], settleMs: 900, config: { sensitivity: 2 } },
+  },
+  // A faint strip on older firmware, which has no recalibrate_touch.
+  {
+    name: 'RingV1-3C12',
+    serial: 'SIM0000000003C12',
+    rssi: -71,
+    batteryPct: 41,
+    fwVersion: '2.2.6',
+    touch: { signal: 70, shares: [0.9, 1, 1, 0.95, 1, 0.85], noise: 2, settleMs: 900 },
+  },
   { name: 'RingV1-01F4', serial: 'SIM00000000001F4', rssi: -80, protoVersion: 1 },
 ];
 
@@ -395,7 +411,10 @@ export async function setSensitivity(sensitivity: number): Promise<boolean> {
   return act(async (live) => {
     const current = live.status?.touchConfig;
     if (!current) throw new Error('这枚戒指的固件不支持调节触摸灵敏度。');
-    const applied = await live.setTouchConfig({ ...current, sensitivity });
+    // Electrodes calibrated to a chip setting of their own move along with the strip (the ring keeps their
+    // offsets). One that would leave the scale of 0..3 stops at its end instead, or the ring would refuse the change.
+    const offsets = current.electrodeSensitivityOffset?.map((offset) => Math.max(-sensitivity, Math.min(3 - sensitivity, offset)));
+    const applied = await live.setTouchConfig({ ...current, sensitivity, ...(offsets ? { electrodeSensitivityOffset: offsets } : {}) });
     if (live.info) remember(live.info.serial, { sensitivity: applied.sensitivity });
     set({ status: await live.refreshStatus() });
   });

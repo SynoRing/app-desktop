@@ -131,6 +131,14 @@ statuses = [
                                     release_ms=40, sensitivity=3),
         boot_id=0x0000000000ABCDEF,
     )),
+    status_case("2.2.9 with per-electrode touch tuning", pb.DeviceStatus(
+        battery_pct=61, fw_version="2.2.9-sdk", uptime_ms=42, odr_hz=240, accel_fs_g=4,
+        gyro_fs_dps=2000, batch_size=2, conn_interval_us=397500, conn_latency=4, phy=2,
+        touch_config=pb.TouchConfig(enter_threshold=128, hold_threshold=89, noise_floor=32,
+                                    release_ms=40, sensitivity=2,
+                                    electrode_sensitivity_offset=[-1, -1, 0, 0, 0, 1],
+                                    electrode_gain_pct=[222, 100, 125, 100, 25, 400]),
+    )),
     status_case("2.2.6 placeholder percent", pb.DeviceStatus(
         battery_pct=100, fw_version="2.2.6", uptime_ms=5, odr_hz=240, accel_fs_g=4,
         gyro_fs_dps=2000, batch_size=2, conn_interval_us=397500, conn_latency=4, phy=2,
@@ -216,6 +224,9 @@ custom_default = CustomProfile()
 policy = PowerPolicy(idle_timeout_s=1800, wake_on_touch=True, wake_on_motion=False, low_battery_standby=True)
 policy_zero = PowerPolicy(idle_timeout_s=0, wake_on_touch=False, wake_on_motion=True, low_battery_standby=False)
 touch_config = TouchConfig(enter_threshold=200, hold_threshold=150, noise_floor=30, release_ms=60, sensitivity=2)
+touch_electrodes = TouchConfig(enter_threshold=128, hold_threshold=89, noise_floor=32, release_ms=40, sensitivity=2,
+                               electrode_sensitivity_offset=(-1, -1, 0, 0, 0, 1),
+                               electrode_gain_pct=(222, 100, 125, 100, 25, 400))
 
 commands = [
     command_case("start_stream", 1, "start_stream", None, {"kind": "startStream"}),
@@ -246,6 +257,9 @@ commands = [
                  {"kind": "setPowerPolicy", "policy": camel_keys(asdict(policy_zero))}),
     command_case("set_touch_config", 17, "set_touch_config", asdict(touch_config),
                  {"kind": "setTouchConfig", "config": camel_keys(asdict(touch_config))}),
+    command_case("set_touch_config per electrode", 19, "set_touch_config", asdict(touch_electrodes),
+                 {"kind": "setTouchConfig", "config": camel_keys(asdict(touch_electrodes))}),
+    command_case("recalibrate_touch", 18, "recalibrate_touch", None, {"kind": "recalibrateTouch"}),
 ]
 
 

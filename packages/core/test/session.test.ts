@@ -207,8 +207,10 @@ describe('validation happens before anything is sent', () => {
 describe('settings', () => {
   it('touch configuration is applied and read back', async () => {
     const { session } = await opened();
-    expect(await session.setTouchConfig(TOUCH)).toEqual(TOUCH);
-    expect(session.status?.touchConfig).toEqual(TOUCH);
+    // The default simulated firmware is older than 2.2.9: no per-electrode lists.
+    const applied = { ...TOUCH, electrodeSensitivityOffset: null, electrodeGainPct: null };
+    expect(await session.setTouchConfig(TOUCH)).toEqual(applied);
+    expect(session.status?.touchConfig).toEqual(applied);
   });
 
   it('profile change returns the negotiated link and updates status', async () => {
@@ -274,10 +276,10 @@ describe('touch', () => {
     await session.enableNotifications('touch');
     ring.emitTouch(0.437);
     ring.emitTouch(null);
-    expect(frames.map((f) => [f.active, f.position])).toEqual([
-      [true, 0.437],
-      [false, null],
-    ]);
+    expect(frames.map((f) => f.active)).toEqual([true, false]);
+    // The position is worked out from the six readings, as the firmware does, so it lands near the finger.
+    expect(frames[0]!.position).toBeCloseTo(0.437, 1);
+    expect(frames[1]!.position).toBeNull();
     expect(frames[0]!.sensors).toHaveLength(6);
   });
 });
@@ -455,5 +457,141 @@ describe('close', () => {
     ring.dropLink();
     await pause(30);
     expect(events).toHaveLength(2);
+  });
+});
+
+describe('the touch strip', () => {
+  const frame = async (session: RingSession): Promise<TouchFrame> =>
+    new Promise((resolve) => {
+      const off = session.on('touch', (f) => {
+        off();
+        resolve(f);
+      });
+    });
+
+  it('reports idle readings by itself once touch is subscribed', async () => {
+    const { session } = await opened({ touch: { drift: [4, 0, 7, 0, 0, 2] } });
+    await session.enableNotifications('touch');
+    const idle = await frame(session);
+    expect(idle).toMatchObject({ active: false, position: null, sensors: [4, 0, 7, 0, 0, 2] });
+  });
+
+  it('reads stronger at a higher gain and stops at 255', async () => {
+    const { ring, session } = await opened({ touch: { signal: 100 } });
+    await session.enableNotifications('touch');
+    ring.touchAt(0.4);
+    expect((await frame(session)).sensors[2]).toBe(100);
+    // A new gain makes the chip take a new baseline, so the finger comes off first.
+    ring.touchAt(null);
+    await session.setTouchConfig({ enterThreshold: 180, holdThreshold: 140, noiseFloor: 50, releaseMs: 40, sensitivity: 1 });
+    ring.touchAt(0.4);
+    expect((await frame(session)).sensors[2]).toBe(200);
+    ring.touchAt(null);
+    await session.setTouchConfig({ enterThreshold: 180, holdThreshold: 140, noiseFloor: 50, releaseMs: 40, sensitivity: 0 });
+    ring.touchAt(0.4);
+    expect((await frame(session)).sensors[2]).toBe(255);
+  });
+
+  it('counts as a contact only above the enter threshold', async () => {
+    const { ring, session } = await opened({ touch: { signal: 100 } });
+    await session.enableNotifications('touch');
+    ring.touchAt(0.6);
+    expect((await frame(session)).active).toBe(false);
+    await session.setTouchConfig({ enterThreshold: 70, holdThreshold: 55, noiseFloor: 20, releaseMs: 40, sensitivity: 3 });
+    const touching = await frame(session);
+    expect(touching.active).toBe(true);
+    expect(touching.position).toBeCloseTo(0.6, 2);
+  });
+
+  it('takes a new baseline on request, with firmware that knows the command', async () => {
+    const { ring, session } = await opened({ fwVersion: '2.2.8-sdk', touch: { drift: [9, 9, 9, 9, 9, 9] } });
+    await session.enableNotifications('touch');
+    expect((await frame(session)).sensors).toEqual([9, 9, 9, 9, 9, 9]);
+    const config = await session.recalibrateTouch();
+    expect(config).toEqual(ring.touchConfig);
+    expect((await frame(session)).sensors).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it('older firmware refuses to recalibrate', async () => {
+    const { session } = await opened({ fwVersion: '2.2.7' });
+    await expect(session.recalibrateTouch()).rejects.toMatchObject({ status: AckStatus.UNSUPPORTED });
+  });
+
+  it('a finger left on the strip during a baseline becomes the new zero', async () => {
+    const { ring, session } = await opened({ fwVersion: '2.2.8', touch: { signal: 120 } });
+    await session.enableNotifications('touch');
+    ring.touchAt(0.2);
+    await session.recalibrateTouch();
+    expect((await frame(session)).sensors[1]).toBe(0);
+  });
+
+  describe('electrode by electrode, firmware 2.2.9', () => {
+    const BASE = { enterThreshold: 180, holdThreshold: 140, noiseFloor: 50, releaseMs: 40, sensitivity: 3 };
+    // The left end sits further from the shell and reads 45 % of the rest.
+    const WEAK_END = { fwVersion: '2.2.9-sdk', touch: { signal: 200, shares: [0.45, 1, 1, 1, 1, 1] } };
+
+    it('status carries both lists, and older firmware carries none', async () => {
+      const { session } = await opened({ fwVersion: '2.2.9-sdk' });
+      expect(session.status?.touchConfig).toMatchObject({ electrodeSensitivityOffset: [0, 0, 0, 0, 0, 0], electrodeGainPct: [100, 100, 100, 100, 100, 100] });
+      const old = await opened({ fwVersion: '2.2.8' });
+      expect(old.session.status?.touchConfig).toMatchObject({ electrodeSensitivityOffset: null, electrodeGainPct: null });
+    });
+
+    it('a gain lets a weak electrode start a touch while the frame keeps the raw counts', async () => {
+      const { ring, session } = await opened(WEAK_END);
+      await session.enableNotifications('touch');
+      ring.touchAt(0);
+      const faint = await frame(session);
+      expect(faint.sensors[0]).toBe(90);
+      expect(faint.active).toBe(false);
+      await session.setTouchConfig({ ...BASE, electrodeGainPct: [222, 100, 100, 100, 100, 100] });
+      const seen = await frame(session);
+      expect(seen.sensors[0]).toBe(90);
+      expect(seen.active).toBe(true);
+    });
+
+    it('an offset changes that electrode alone and takes a new baseline', async () => {
+      const { ring, session } = await opened({ ...WEAK_END, touch: { ...WEAK_END.touch, drift: [5, 5, 5, 5, 5, 5] } });
+      await session.enableNotifications('touch');
+      await session.setTouchConfig({ ...BASE, electrodeSensitivityOffset: [-2, 0, 0, 0, 0, 0] });
+      expect((await frame(session)).sensors).toEqual([0, 0, 0, 0, 0, 0]);
+      ring.touchAt(0);
+      // Chip setting 1 reads twice what setting 3 does: 90 becomes 180.
+      expect((await frame(session)).sensors[0]).toBe(180);
+      ring.touchAt(0.2);
+      expect((await frame(session)).sensors[1]).toBe(200);
+    });
+
+    it('a list left out keeps what the ring has', async () => {
+      const { ring, session } = await opened(WEAK_END);
+      await session.setTouchConfig({ ...BASE, electrodeSensitivityOffset: [-1, 0, 0, 0, 0, 0], electrodeGainPct: [150, 100, 100, 100, 100, 100] });
+      const applied = await session.setTouchConfig({ ...BASE, enterThreshold: 170 });
+      expect(applied).toMatchObject({ enterThreshold: 170, electrodeSensitivityOffset: [-1, 0, 0, 0, 0, 0], electrodeGainPct: [150, 100, 100, 100, 100, 100] });
+      expect(ring.touchConfig).toEqual(applied);
+    });
+
+    it('the ring refuses a move of the whole strip that pushes an electrode off the scale', async () => {
+      const { ring, session } = await opened(WEAK_END);
+      await session.setTouchConfig({ ...BASE, electrodeSensitivityOffset: [-1, 0, 0, 0, 0, 0] });
+      // Offsets stay when only `sensitivity` is sent: 0 - 1 is below the scale.
+      await expect(session.setTouchConfig({ ...BASE, sensitivity: 0 })).rejects.toMatchObject({ status: AckStatus.RANGE });
+      expect(ring.touchConfig.sensitivity).toBe(3);
+    });
+
+    it('lists out of range never leave the app', async () => {
+      const { ring, session } = await opened(WEAK_END);
+      const sent = ring.received.length;
+      await expect(session.setTouchConfig({ ...BASE, electrodeGainPct: [24, 100, 100, 100, 100, 100] })).rejects.toBeInstanceOf(RangeError);
+      await expect(session.setTouchConfig({ ...BASE, electrodeGainPct: [100, 100, 100] })).rejects.toBeInstanceOf(RangeError);
+      await expect(session.setTouchConfig({ ...BASE, electrodeSensitivityOffset: [1, 0, 0, 0, 0, 0] })).rejects.toBeInstanceOf(RangeError);
+      expect(ring.received.length).toBe(sent);
+    });
+
+    it('older firmware is not sent lists it would silently drop', async () => {
+      const { ring, session } = await opened({ fwVersion: '2.2.8' });
+      const sent = ring.received.length;
+      await expect(session.setTouchConfig({ ...BASE, electrodeGainPct: [200, 100, 100, 100, 100, 100] })).rejects.toMatchObject({ status: AckStatus.UNSUPPORTED });
+      expect(ring.received.length).toBe(sent);
+    });
   });
 });

@@ -61,6 +61,7 @@ describe('touch', () => {
     await watchTouch(true);
     ring.emitTouch(0.4);
     expect(useDev.getState().touch).toMatchObject({ active: true, position: 0.4 });
+    expect(useDev.getState().touch!.sensors[2]).toBe(220);
     ring.emitTouch(null);
     expect(useDev.getState().touch).toMatchObject({ active: false, position: null });
   });

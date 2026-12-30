@@ -13,6 +13,7 @@ message Capabilities {
   uint32 batch_min = 4; uint32 batch_max = 5;
   repeated StreamProfile profiles = 6; bool ota = 7;
   bool hard_reset_on_battery = 8; bool ship_on_battery = 9;
+  bool qvar = 10; // 2.2.8+: a Qvar electrode is wired; ImuSample.qvar carries data.
 }
 message DeviceInfo {
   uint32 proto_version = 1; string serial = 2; string model = 3;
@@ -25,6 +26,9 @@ message DeviceInfo {
 message ImuSample {
   sint32 ax = 1; sint32 ay = 2; sint32 az = 3;
   sint32 gx = 4; sint32 gy = 5; sint32 gz = 6;
+  // LSM6DSV16BX Qvar output of the same FIFO time slot, raw LSB (78 LSB/mV
+  // typ., unfiltered, 240 Hz source). Valid only when Capabilities.qvar.
+  sint32 qvar = 7;
 }
 message ImuBatch {
   reserved 1;
@@ -187,7 +191,21 @@ message TouchConfig {
   uint32 enter_threshold = 1; uint32 hold_threshold = 2;
   uint32 noise_floor = 3; uint32 release_ms = 4;
   uint32 sensitivity = 5; // 0=0.1, 1=0.2, 2=0.3, 3=0.4 pF per 50 counts (3=lowest gain).
+  // 2.2.9+: per-electrode tuning, six entries each in the order of
+  // TouchFrame.sensors (physical left->right). DeviceStatus always carries
+  // both lists. In set_touch_config an empty list keeps the ring's current
+  // values; any other length than six is rejected.
+  // Added to `sensitivity` for that electrode's chip setting; every sum must
+  // stay within 0..3. Changing an effective value recalibrates the chip.
+  repeated sint32 electrode_sensitivity_offset = 6;
+  // Percent, 25..400, 100 = unchanged. The firmware scales that electrode's
+  // difference count by it before the thresholds, the noise floor and the
+  // position are evaluated. TouchFrame.sensors stay unscaled.
+  repeated uint32 electrode_gain_pct = 7;
 }
+// 2.2.8+: resets the touch chip so it re-acquires its baseline with the
+// current settings. Nothing may touch the strip until the Ack arrives.
+message RecalibrateTouch {}
 message StartStream {}  message StopStream {}  message GetDeviceStatus {}
 message SetImuConfig {
   uint32 odr_hz = 1; uint32 accel_fs_g = 2; uint32 gyro_fs_dps = 3; uint32 batch_size = 4;
@@ -205,6 +223,7 @@ message Command {
     PowerCommand power = 9;
     SetPowerPolicy set_power_policy = 10;
     TouchConfig set_touch_config = 11;
+    RecalibrateTouch recalibrate_touch = 12;
   }
 }
 enum AckStatus { ACK_OK=0; ACK_ERR_INVALID=1; ACK_ERR_UNSUPPORTED=2; ACK_ERR_BUSY=3; ACK_ERR_RANGE=4; }

@@ -1,3 +1,4 @@
+import { Calibrate } from './pages/Calibrate';
 import { Connect } from './pages/Connect';
 import { DevAdvanced } from './pages/DevAdvanced';
 import { DevLive } from './pages/DevLive';
@@ -41,6 +42,8 @@ export function App() {
     <>
       {page === 'home' ? (
         <Home />
+      ) : page === 'calibrate' ? (
+        <Calibrate />
       ) : (
         <Shell current={page}>{PAGES[page]}</Shell>
       )}

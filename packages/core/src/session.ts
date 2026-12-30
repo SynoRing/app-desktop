@@ -28,6 +28,7 @@ import {
   type PowerPolicy,
   type ReconnectPolicy,
   type RingEvent,
+  TOUCH_ELECTRODES,
   type TouchConfig,
   type TouchFrame,
 } from './types';
@@ -372,9 +373,10 @@ export class RingSession {
   }
 
   /**
-   * Apply touch thresholds and gain, then read them back. Changing sensitivity
-   * recalibrates the sensor, so fingers must be off the strip until this resolves.
-   * (ringsdk/ringsdk/ring.py:557-577)
+   * Apply touch thresholds and gain, then read them back. Changing sensitivity, or any electrode's own chip
+   * setting, recalibrates the sensor, so fingers must be off the strip until this resolves.
+   * A per-electrode list left out keeps what the ring has; giving one needs firmware 2.2.9.
+   * (ringsdk/ringsdk/ring.py set_touch_config, ringsdk/docs/touch-tuning.md "逐电极调整")
    */
   async setTouchConfig(config: TouchConfig): Promise<TouchConfig> {
     const values = [config.enterThreshold, config.holdThreshold, config.noiseFloor, config.releaseMs, config.sensitivity];
@@ -389,19 +391,49 @@ export class RingSession {
         'Require 0 <= noiseFloor < holdThreshold < enterThreshold <= 255; releaseMs 0..250; sensitivity 0..3',
       );
     }
+    const offsets = config.electrodeSensitivityOffset ?? null;
+    const gains = config.electrodeGainPct ?? null;
+    const whole = (list: number[]): boolean => list.length === TOUCH_ELECTRODES && list.every(Number.isInteger);
+    if (offsets && !(whole(offsets) && offsets.every((offset) => 0 <= config.sensitivity + offset && config.sensitivity + offset <= 3))) {
+      throw new RangeError('Require six electrode offsets, each keeping sensitivity + offset within 0..3');
+    }
+    if (gains && !(whole(gains) && gains.every((gain) => 25 <= gain && gain <= 400))) {
+      throw new RangeError('Require six electrode gains, each 25..400');
+    }
+    // Older firmware would drop the lists and still say OK (unknown fields are skipped), so stop here instead.
+    const known = this.status?.touchConfig;
+    if ((offsets || gains) && known && !known.electrodeGainPct) {
+      throw new RingCommandError(AckStatus.UNSUPPORTED, 'Per-electrode touch tuning needs firmware 2.2.9');
+    }
     await this.command({ kind: 'setTouchConfig', config }, { timeoutMs: 8000 });
     const applied = (await this.refreshStatus()).touchConfig;
+    const alike = (want: number[] | null, got: number[] | null | undefined): boolean =>
+      !want || (!!got && want.every((value, i) => value === got[i]));
     if (
       !applied ||
       applied.enterThreshold !== config.enterThreshold ||
       applied.holdThreshold !== config.holdThreshold ||
       applied.noiseFloor !== config.noiseFloor ||
       applied.releaseMs !== config.releaseMs ||
-      applied.sensitivity !== config.sensitivity
+      applied.sensitivity !== config.sensitivity ||
+      !alike(offsets, applied.electrodeSensitivityOffset) ||
+      !alike(gains, applied.electrodeGainPct)
     ) {
       throw new RingCommandError(AckStatus.INVALID, 'Touch configuration readback differs; check firmware support');
     }
     return applied;
+  }
+
+  /**
+   * Have the ring take a new touch baseline with its current settings. Needs
+   * firmware 2.2.8; older firmware rejects the command with AckStatus.UNSUPPORTED.
+   * Nothing may touch the strip until this resolves (1 to 2 s): whatever rests
+   * on it becomes the new zero. Thresholds and gain stay as they are.
+   * (ringsdk/ringsdk/ring.py:580-597)
+   */
+  async recalibrateTouch(): Promise<TouchConfig | null> {
+    await this.command({ kind: 'recalibrateTouch' }, { timeoutMs: 8000 });
+    return (await this.refreshStatus()).touchConfig;
   }
 
   /** Switch stream profile and return the link parameters the host actually negotiated. */

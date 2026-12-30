@@ -235,6 +235,15 @@ export function Rings() {
                 ))}
               </div>
             </div>
+            <div className="row">
+              <div className="what">
+                <span>触摸校准</span>
+                <span className="note">{sensitivity === null ? '这枚戒指的固件不支持调节。' : '跟着提示滑几下手指，自动调好灵敏度和判定阈值。'}</span>
+              </div>
+              <button className="pill ghost small" disabled={locked || sensitivity === null} onClick={() => go('calibrate')}>
+                开始校准
+              </button>
+            </div>
           </section>
 
           <section className="group">

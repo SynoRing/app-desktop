@@ -4,6 +4,9 @@ export const RINGS = 'synoring.rings.v1';
 /** Serial of the ring to reconnect by itself: the last one connected. */
 export const WANTED = 'synoring.wanted.v1';
 
+/** Touch settings to put back on a ring whose calibration was cut short: { serial, config }. */
+export const TOUCH_RESTORE = 'synoring.touch-restore.v1';
+
 /** Whether the developer pages are shown. */
 export const DEVELOPER = 'synoring.developer.v1';
 

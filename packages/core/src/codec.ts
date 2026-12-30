@@ -4,6 +4,7 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 
 import { RingError } from './errors';
 import * as pb from './gen/ringv1_pb';
+import { TOUCH_ELECTRODES } from './types';
 import type {
   Battery,
   CommandBody,
@@ -53,6 +54,7 @@ export function decodeInfo(data: Uint8Array, address = ''): DeviceInfo {
         hardResetOnBattery: c?.hardResetOnBattery ?? false,
         shipOnBattery: c?.shipOnBattery ?? false,
       },
+      qvar: c?.qvar ?? false,
     },
     bootId: bootIdHex(p.bootId),
   };
@@ -108,6 +110,9 @@ export function decodeStatus(data: Uint8Array): DeviceStatus {
           noiseFloor: t.noiseFloor,
           releaseMs: t.releaseMs,
           sensitivity: t.sensitivity,
+          // Firmware 2.2.9 always sends both lists (ringv1/src/main.c:175-180); before that there are none.
+          electrodeSensitivityOffset: t.electrodeSensitivityOffset.length === TOUCH_ELECTRODES ? [...t.electrodeSensitivityOffset] : null,
+          electrodeGainPct: t.electrodeGainPct.length === TOUCH_ELECTRODES ? [...t.electrodeGainPct] : null,
         }
       : null,
     bootId: bootIdHex(p.bootId),
@@ -221,7 +226,21 @@ function commandCase(body: CommandBody): pb.Command['cmd'] {
     case 'setPowerPolicy':
       return { case: 'setPowerPolicy', value: create(pb.SetPowerPolicySchema, body.policy) };
     case 'setTouchConfig':
-      return { case: 'setTouchConfig', value: create(pb.TouchConfigSchema, body.config) };
+      return {
+        case: 'setTouchConfig',
+        value: create(pb.TouchConfigSchema, {
+          enterThreshold: body.config.enterThreshold,
+          holdThreshold: body.config.holdThreshold,
+          noiseFloor: body.config.noiseFloor,
+          releaseMs: body.config.releaseMs,
+          sensitivity: body.config.sensitivity,
+          // An empty list tells the ring to keep what it has (ringv1/src/main.c:251-272).
+          electrodeSensitivityOffset: body.config.electrodeSensitivityOffset ?? [],
+          electrodeGainPct: body.config.electrodeGainPct ?? [],
+        }),
+      };
+    case 'recalibrateTouch':
+      return { case: 'recalibrateTouch', value: create(pb.RecalibrateTouchSchema, {}) };
   }
 }
 
