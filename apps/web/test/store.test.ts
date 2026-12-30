@@ -1,12 +1,55 @@
-import { SimulatedRing } from '@synoring/core/sim';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { attach, DEFAULT_POLICY, disconnect, forget, rename, seek, setPolicy, setSensitivity, simulated, sleep, statusLine, useRing } from '../src/store';
+import { SimulatedRing } from '@synolabs/ringsdk/sim';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { attach, DEFAULT_POLICY, disconnect, forget, rename, seek, setPolicy, setSensitivity, simulated, sleep, statusLine, useRing, waits } from '../src/store';
 
 const SERIAL = 'SIM0000000007A90';
 
 beforeEach(async () => {
   await disconnect();
   useRing.setState({ rings: [], selected: null, notice: null });
+});
+
+/** A ring the platform knows but that is not there: the connect never comes back, as Web Bluetooth's does not. */
+class Absent extends SimulatedRing {
+  hungUp = false;
+  override connect(): Promise<void> {
+    return new Promise(() => {});
+  }
+  override async disconnect(): Promise<void> {
+    this.hungUp = true;
+  }
+}
+
+describe('a ring that does not answer', () => {
+  const saved = waits.openMs;
+  afterEach(() => {
+    waits.openMs = saved;
+  });
+
+  it('gives up the connection after a while instead of waiting for ever', async () => {
+    waits.openMs = 150;
+    const ring = new Absent();
+    await expect(attach(ring)).rejects.toThrow('超时');
+    expect(useRing.getState()).toMatchObject({ link: 'offline', active: null, opening: null });
+    // The platform's pending connect is ended too.
+    expect(ring.hungUp).toBe(true);
+  });
+
+  it('shows only the ring being connected as connecting', async () => {
+    waits.openMs = 300;
+    await attach(new SimulatedRing());
+    await attach(new SimulatedRing({ serial: 'SIM0000000003C12', name: 'SynoRing_3C12' }));
+    await disconnect();
+    const [first, second] = useRing.getState().rings;
+    const pending = attach(new Absent({ serial: second!.serial }));
+    const failed = expect(pending).rejects.toThrow();
+    await expect.poll(() => useRing.getState().link).toBe('connecting');
+    const state = useRing.getState();
+    expect(statusLine(second!, state).text).toBe('正在连接…');
+    expect(statusLine(first!, state).text).toBe('未连接');
+    await failed;
+    expect(statusLine(second!, useRing.getState()).text).toBe('未连接');
+  });
 });
 
 describe('connecting', () => {
@@ -16,7 +59,7 @@ describe('connecting', () => {
     expect(state.link).toBe('online');
     expect(state.active).toBe(SERIAL);
     expect(state.rings).toHaveLength(1);
-    expect(state.rings[0]).toMatchObject({ serial: SERIAL, name: 'RingV1-7A90', fwVersion: '2.2.7', batteryPct: 78, policy: DEFAULT_POLICY, simulated: true });
+    expect(state.rings[0]).toMatchObject({ serial: SERIAL, name: 'SynoRing_7A90', fwVersion: '0.0.0-sim', batteryPct: 78, policy: DEFAULT_POLICY, simulated: true });
     expect(statusLine(state.rings[0]!, state)).toEqual({ text: '已连接 · 电量 78%', on: true });
   });
 
@@ -33,7 +76,7 @@ describe('connecting', () => {
 
   it('releases the first ring when a second one connects', async () => {
     await attach(new SimulatedRing());
-    await attach(new SimulatedRing({ serial: 'SIM0000000003C12', name: 'RingV1-3C12' }));
+    await attach(new SimulatedRing({ serial: 'SIM0000000003C12', name: 'SynoRing_3C12' }));
     const state = useRing.getState();
     expect(state.active).toBe('SIM0000000003C12');
     expect(state.rings.map((ring) => ring.serial)).toEqual([SERIAL, 'SIM0000000003C12']);
@@ -55,7 +98,7 @@ describe('settings', () => {
     await attach(new SimulatedRing());
     expect(await rename('一二三四五六七八九十')).toBe(false);
     expect(useRing.getState().notice).toMatchObject({ ok: false });
-    expect(useRing.getState().rings[0]!.name).toBe('RingV1-7A90');
+    expect(useRing.getState().rings[0]!.name).toBe('SynoRing_7A90');
   });
 
   it('writes the power policy to the ring and remembers it', async () => {

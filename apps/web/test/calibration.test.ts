@@ -1,22 +1,21 @@
-import { SimulatedRing, type SimulatedRingOptions } from '@synoring/core/sim';
-import type { TouchConfig } from '@synoring/core';
+import { SimulatedRing, type SimulatedRingOptions } from '@synolabs/ringsdk/sim';
+import type { TouchConfig } from '@synolabs/ringsdk';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  Contacts,
   contactLevel,
+  Contacts,
   electrodeGains,
-  electrodeLevels,
   electrodeWeights,
+  flooded,
   isQuiet,
   levelled,
   measure,
-  pickGain,
   sweepFault,
   sweepOf,
   thresholdsFor,
-  unreachable,
   type Measurement,
   type Reading,
+  unreachable,
 } from '../src/calibration/analyze';
 import { answerSkip, cancelCalibration, revertCalibration, startCalibration, timing, useCalibration } from '../src/calibration/run';
 import { startStream, stopStream } from '../src/dev';
@@ -86,16 +85,9 @@ describe('evening out the electrodes', () => {
     crossing(peak, frames).map((reading) => ({ ...reading, sensors: reading.sensors.map((value, i) => Math.round(value * shares[i]!)) }));
   const idle: Reading[] = Array.from({ length: 6 }, (_, k) => ({ tMs: k * 50, sensors: [2, 1, 0, 2, 1, 2] }));
 
-  it('gives a clearly weaker electrode the chip setting that brings it closest to the strongest', () => {
-    // At setting 2 one step up is 1.5 times: 140 becomes 210, 80 becomes 120; two steps up would pass the cap.
-    expect(electrodeLevels([200, 194, 184, 168, 140, 80], 2, 3)).toEqual([0, 0, 0, 0, -1, -1]);
-    // At setting 3, 60 counts are 80, 120 and 240 further up: 120 is the closest that stays clear of the cap.
-    expect(electrodeLevels([150, 150, 150, 150, 150, 60], 3, 3)).toEqual([0, 0, 0, 0, 0, -2]);
-  });
-  it('leaves alone what is only a little weaker, has no finger on it at all, or has no setting left', () => {
-    expect(electrodeLevels([175, 202, 189, 201, 182, 163], 2, 3)).toEqual([0, 0, 0, 0, 0, 0]);
-    expect(electrodeLevels([200, 200, 200, 200, 200, 8], 2, 3)).toEqual([0, 0, 0, 0, 0, 0]);
-    expect(electrodeLevels([200, 200, 200, 200, 200, 80], 0, 3)).toEqual([0, 0, 0, 0, 0, 0]);
+  it('counts every electrode at the cap as under the finger', () => {
+    const run: Reading[] = Array.from({ length: 12 }, (_, k) => ({ tMs: k * 50, sensors: k < 6 ? [255, 255, 120, 30, 0, 0] : [40, 130, 255, 255, 255, 90] }));
+    expect(sweepOf(run, contactLevel(2)).covered).toEqual([true, true, true, true, true, false]);
   });
   it('works out the gain that lifts each electrode to the strongest', () => {
     expect(electrodeGains([200, 200, 180, 160, 120, 100], 2)).toEqual([100, 100, 111, 125, 167, 200]);
@@ -136,31 +128,18 @@ describe('evening out the electrodes', () => {
   });
 });
 
-describe('choosing the gain', () => {
-  it('keeps a gain that reads well', () => {
-    expect(pickGain(new Map([[1, m(3, 170, 215)]]))).toEqual({ gain: 1, measured: true });
-  });
-  it('goes to the lowest gain when the reading is clipped, then back up as far as the numbers allow', () => {
-    const measured = new Map([[1, m(3, 255, 255)]]);
-    expect(pickGain(measured)).toEqual({ gain: 3, measured: false });
-    measured.set(3, m(3, 120, 150));
-    // 150 counts at the lowest gain are 200 one step up and 300 two steps up.
-    expect(pickGain(measured)).toEqual({ gain: 2, measured: false });
-    measured.set(2, m(3, 160, 200));
-    expect(pickGain(measured)).toEqual({ gain: 2, measured: true });
-  });
-  it('raises the gain for a faint strip', () => {
-    const measured = new Map([[3, m(2, 55, 70)]]);
-    expect(pickGain(measured)).toEqual({ gain: 1, measured: false });
-    measured.set(1, m(2, 110, 140));
-    expect(pickGain(measured)).toEqual({ gain: 1, measured: true });
-  });
-  it('steps down when the predicted gain turns out too strong', () => {
-    const measured = new Map([[3, m(2, 80, 105)], [1, m(2, 200, 252)]]);
-    expect(pickGain(measured)).toEqual({ gain: 2, measured: false });
-  });
-  it('settles for the lowest gain when even that clips', () => {
-    expect(pickGain(new Map([[3, m(2, 255, 255)]]))).toEqual({ gain: 3, measured: true });
+describe('a finger that floods the strip', () => {
+  const at = (...sensors: number[]) => ({ tMs: 0, sensors });
+  it('is three electrodes at the cap at once, for more than a moment', () => {
+    const three = at(255, 255, 252, 90, 20, 3);
+    expect(flooded([[three, three, three]])).toBe(true);
+    // Two at the cap is what a finger between two electrodes gives at a high gain.
+    const two = at(255, 255, 180, 90, 20, 3);
+    expect(flooded([[two, two, two, two]])).toBe(false);
+    // A single reading does not make a flood.
+    expect(flooded([[three, two, two]])).toBe(false);
+    // An electrode the person chose to go without does not count.
+    expect(flooded([[three, three, three]], [false, false, true, false, false, false])).toBe(false);
   });
 });
 
@@ -186,8 +165,8 @@ describe('a whole calibration', () => {
   const saved = { ...timing };
   let moving = false;
 
-  /** Sweeps a finger along the strip whenever the calibration asks for one. */
-  async function finger(ring: SimulatedRing, pressure = 1): Promise<void> {
+  /** Sweeps a finger along the strip whenever the calibration asks for one, resting `dwellMs` at each end. */
+  async function finger(ring: SimulatedRing, pressure: number | (() => number) = 1, dwellMs = 0): Promise<void> {
     moving = true;
     let forward = true;
     while (moving) {
@@ -197,8 +176,8 @@ describe('a whole calibration', () => {
       }
       await wait(60);
       for (let k = 0; k <= 30 && moving; k += 1) {
-        ring.touchAt(forward ? k / 30 : 1 - k / 30, pressure);
-        await wait(20);
+        ring.touchAt(forward ? k / 30 : 1 - k / 30, typeof pressure === 'number' ? pressure : pressure());
+        await wait(k === 0 || k === 30 ? 20 + dwellMs : 20);
       }
       ring.touchAt(null);
       forward = !forward;
@@ -241,7 +220,7 @@ describe('a whole calibration', () => {
   }
 
   beforeEach(async () => {
-    Object.assign(timing, { quietMs: 220, noiseMs: 260, showMs: 0, hintAfterMs: 400, sweepTimeoutMs: 1500, liftTimeoutMs: 1500, driftAfterMs: 700, sweepMinMs: 300 });
+    Object.assign(timing, { quietMs: 220, noiseMs: 260, showMs: 0, hintAfterMs: 400, sweepTimeoutMs: 1500, lostAfterMs: 1200, liftTimeoutMs: 1500, driftAfterMs: 700, sweepMinMs: 300 });
     await disconnect();
     useRing.setState({ rings: [], selected: null, notice: null });
   });
@@ -253,8 +232,8 @@ describe('a whole calibration', () => {
     Object.assign(timing, saved);
   });
 
-  it('lowers the gain of a strip that reads too strongly and fits the thresholds', async () => {
-    const ring = await connected({ fwVersion: '2.2.8', touch: { signal: 150, shares: [0.86, 1, 0.94, 1, 0.9, 0.8], noise: 3, drift: [6, 0, 9, 3, 0, 5], config: { sensitivity: 1 } } });
+  it('older firmware takes the strip a step down when the finger floods it, and fits the thresholds', async () => {
+    const ring = await connected({ protoVersion: 100, touch: { signal: 150, shares: [0.86, 1, 0.94, 1, 0.9, 0.8], noise: 3, drift: [6, 0, 9, 3, 0, 5], config: { sensitivity: 1 } } });
     const before = { ...ring.touchConfig };
     // Before: between two electrodes the default thresholds lose the finger at the strip's weak end.
     expect((await felt(ring, [0.9]))[0]).not.toBeNull();
@@ -264,18 +243,20 @@ describe('a whole calibration', () => {
     const state = useCalibration.getState();
     expect(state.failure).toBeNull();
     expect(state.phase).toBe('done');
-    expect(state.baseline).toBe('command');
+    // The strip starts at the highest gain whatever it had: the change of gain is the baseline.
+    expect(state.baseline).toBe('gain');
     expect(state.before).toEqual(before);
-    // Clipped at the gain it had, measured at the lowest, then one step up: 150 counts become 200.
-    expect(state.rounds.map((round) => round.gain)).toEqual([1, 3, 2]);
-    expect(state.after!.sensitivity).toBe(2);
+    // At the highest gain 150 counts are 600 and every electrode under the finger is at the cap. One step down
+    // the finger can be placed again, and nothing lower is tried.
+    expect(state.rounds.map((round) => round.gain)).toEqual([0, 1]);
+    expect(state.after!.sensitivity).toBe(1);
     expect(ring.touchConfig).toEqual(state.after);
     expect(useRing.getState().status!.touchConfig).toEqual(state.after);
     const { enterThreshold, holdThreshold, noiseFloor } = state.after!;
     expect(noiseFloor).toBeLessThan(holdThreshold);
     expect(holdThreshold).toBeLessThan(enterThreshold);
-    expect(enterThreshold).toBeLessThan(state.rounds[2]!.valley);
-    expect(noiseFloor).toBeGreaterThan(2 * state.rounds[2]!.noise);
+    expect(enterThreshold).toBeLessThan(state.rounds[1]!.valley);
+    expect(noiseFloor).toBeGreaterThan(2 * state.rounds[1]!.noise);
     expect(load(TOUCH_RESTORE, null)).toBeNull();
     moving = false;
     await wait(400);
@@ -290,18 +271,18 @@ describe('a whole calibration', () => {
     });
   }, 30_000);
 
-  it('raises the gain of a faint strip, on firmware without the recalibrate command', async () => {
-    const ring = await connected({ fwVersion: '2.2.6', touch: { signal: 70, shares: [0.9, 1, 1, 0.95, 1, 0.85], noise: 2 } });
-    // Before: the default thresholds never see this finger.
-    expect(await felt(ring, [0.2, 0.5])).toEqual([null, null]);
+  it('keeps the highest gain when it follows the finger, on firmware without the recalibrate command', async () => {
+    const ring = await connected({ protoVersion: 100, touch: { signal: 70, shares: [0.9, 1, 1, 0.95, 1, 0.85], noise: 2, config: { sensitivity: 0 } } });
     void finger(ring);
     void startCalibration();
     await finished();
     const state = useCalibration.getState();
     expect(state.failure).toBeNull();
     expect(state.baseline).toBe('toggle');
-    expect(state.rounds.map((round) => round.gain)).toEqual([3, 1]);
-    expect(state.after!.sensitivity).toBe(1);
+    // Single electrodes reach the cap as the finger passes, but it can be followed: no lower gain is tried.
+    expect(state.rounds.map((round) => round.gain)).toEqual([0]);
+    expect(state.clipped).toBe(true);
+    expect(state.after!.sensitivity).toBe(0);
     expect(ring.touchConfig).toEqual(state.after);
     moving = false;
     await wait(400);
@@ -310,7 +291,7 @@ describe('a whole calibration', () => {
 
   it('fits the thresholds to the weak end of a strip assembled unevenly', async () => {
     // One end sits further from the shell: the same finger reads less than half as strongly there.
-    const ring = await connected({ fwVersion: '2.2.8', touch: { signal: 200, shares: [1, 1, 0.9, 0.8, 0.6, 0.45], noise: 2 } });
+    const ring = await connected({ protoVersion: 100, touch: { signal: 200, shares: [1, 1, 0.9, 0.8, 0.6, 0.45], noise: 2 } });
     expect((await felt(ring, [1]))[0]).toBeNull();
     void finger(ring);
     void startCalibration();
@@ -318,7 +299,7 @@ describe('a whole calibration', () => {
     const state = useCalibration.getState();
     expect(state.failure).toBeNull();
     const round = state.rounds[state.rounds.length - 1]!;
-    expect(round.peaks[5]).toBeLessThan(round.peaks[0]! / 2);
+    expect(round.peaks[5]).toBeLessThan(round.peaks[0]!);
     expect(state.after!.enterThreshold).toBeLessThan(round.peaks[5]!);
     moving = false;
     await wait(400);
@@ -326,8 +307,8 @@ describe('a whole calibration', () => {
   }, 30_000);
 
   /** Answers the question about unreachable electrodes whenever it comes up, and keeps what was asked. */
-  function answering(replies: boolean[]): Array<{ missing: boolean[]; best: number[] }> {
-    const asked: Array<{ missing: boolean[]; best: number[] }> = [];
+  function answering(replies: boolean[]): Array<{ missing: boolean[]; best: number[]; raised: boolean }> {
+    const asked: Array<{ missing: boolean[]; best: number[]; raised: boolean }> = [];
     void (async () => {
       while (moving) {
         const { ask } = useCalibration.getState();
@@ -344,24 +325,27 @@ describe('a whole calibration', () => {
   // The readings fall off towards the right end; the last electrode cannot be reached by a sweep.
   const SLOPED = { signal: 150, shares: [1, 0.97, 0.92, 0.84, 0.7, 0.4], noise: 3, drift: [6, 0, 9, 3, 0, 5], config: { sensitivity: 2 } };
 
-  it('evens out a strip assembled unevenly, electrode by electrode, on firmware 2.2.9', async () => {
-    const ring = await connected({ fwVersion: '2.2.9-sdk', touch: SLOPED });
+  it('evens out a strip assembled unevenly, electrode by electrode, on a ring with protocol 0.1.1', async () => {
+    const ring = await connected({ touch: SLOPED });
     void finger(ring);
     const asked = answering([true]);
     void startCalibration();
     await finished();
     const state = useCalibration.getState();
     expect(state.failure).toBeNull();
-    // Three sweeps missed the last electrode before the question came; it was asked once.
-    expect(asked.map((ask) => ask.missing)).toEqual([[false, false, false, false, false, true]]);
-    expect(state.skipped).toEqual([false, false, false, false, false, true]);
+    // At the highest gain no sweep reaches the last electrode: next to neighbours at the cap it always reads
+    // weaker. That is not a question for the person, since turning those down brings it out.
+    expect(asked).toEqual([]);
+    expect(state.skipped).toEqual([false, false, false, false, false, false]);
     const after = state.after!;
-    expect(after.sensitivity).toBe(2);
-    // The two weakest electrodes got one chip step more; the round after measured what that gave.
-    expect(after.electrodeSensitivityOffset).toEqual([0, 0, 0, 0, -1, -1]);
-    expect(state.rounds.map((round) => round.offsets)).toEqual([[0, 0, 0, 0, 0, 0], [0, 0, 0, 0, -1, -1]]);
+    // The strip stays at the highest gain. The electrodes close to the shell go down step by step until they
+    // leave the cap; the furthest one keeps all the gain there is.
+    expect(after.sensitivity).toBe(0);
+    expect(state.rounds.map((round) => round.offsets)).toEqual([[0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 0], [2, 2, 2, 2, 1, 0]]);
+    expect(after.electrodeSensitivityOffset).toEqual([2, 2, 2, 2, 1, 0]);
+    expect(state.clipped).toBe(false);
     // Their own gains do the rest: every electrode ends within a few counts of the strongest.
-    expect(after.electrodeGainPct![5]).toBeGreaterThan(150);
+    expect(Math.max(...after.electrodeGainPct!)).toBeLessThan(160);
     expect(Math.max(...state.evened) - Math.min(...state.evened)).toBeLessThan(8);
     expect(state.leftOut).toEqual([false, false, false, false, false, false]);
     expect(ring.touchConfig).toEqual(after);
@@ -379,7 +363,7 @@ describe('a whole calibration', () => {
   }, 40_000);
 
   it('goes on without an end electrode that gives no reading, once the person agrees', async () => {
-    const ring = await connected({ fwVersion: '2.2.9-sdk', touch: { signal: 200, shares: [1, 1, 1, 1, 1, 0.03], noise: 2 } });
+    const ring = await connected({ touch: { signal: 200, shares: [1, 1, 1, 1, 1, 0.03], noise: 2 } });
     void finger(ring);
     // The first time the answer is "try again": nothing is skipped, and the question comes back.
     const asked = answering([false, true]);
@@ -387,11 +371,15 @@ describe('a whole calibration', () => {
     await finished();
     const state = useCalibration.getState();
     expect(state.failure).toBeNull();
+    // The question only came once the electrodes at the cap had been turned down and no longer hid it: it kept
+    // the highest gain all along and still read some 24 counts, far behind its neighbour.
+    expect(state.rounds.map((round) => round.offsets)).toEqual([[0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 0], [2, 2, 2, 2, 2, 0], [3, 3, 3, 3, 3, 0]]);
     expect(asked).toHaveLength(2);
-    expect(asked[1]!.best[5]).toBeLessThan(contactLevel(2));
+    expect(asked.map((ask) => ask.raised)).toEqual([false, false]);
+    expect(asked[1]!.best[5]).toBeLessThan(40);
     expect(state.leftOut).toEqual([false, false, false, false, false, true]);
-    // Nothing to multiply there: its settings stay as they were.
-    expect(state.after!.electrodeSensitivityOffset).toEqual([0, 0, 0, 0, 0, 0]);
+    // Nothing to bring out there: its own settings end as they were.
+    expect(state.after!.electrodeSensitivityOffset).toEqual([3, 3, 3, 3, 3, 0]);
     expect(state.after!.electrodeGainPct![5]).toBe(100);
     // The thresholds fit the five that work.
     expect(state.after!.enterThreshold).toBeGreaterThan(100);
@@ -401,22 +389,125 @@ describe('a whole calibration', () => {
   }, 40_000);
 
   it('older firmware can skip an electrode but not lift it', async () => {
-    const ring = await connected({ fwVersion: '2.2.8', touch: { ...SLOPED, config: { sensitivity: 2 } } });
+    const ring = await connected({ protoVersion: 100, touch: { ...SLOPED, config: { sensitivity: 2 } } });
     void finger(ring);
     const asked = answering([true]);
     void startCalibration();
     await finished();
     const state = useCalibration.getState();
     expect(state.failure).toBeNull();
+    // Not asked while the finger flooded the strip at the highest gain: only a step down, where it still was
+    // the one electrode that could not be made out.
+    expect(state.rounds.map((round) => round.gain)).toEqual([0, 1]);
     expect(asked).toHaveLength(1);
+    expect(asked[0]!.raised).toBe(true);
+    expect(state.after!.sensitivity).toBe(1);
     expect(state.leftOut).toEqual([false, false, false, false, false, true]);
-    expect(state.after!.electrodeGainPct).toBeNull();
+    // A ring without per-electrode tuning reports the lists empty.
+    expect(state.after!.electrodeGainPct).toEqual([]);
     expect(ring.touchConfig).toEqual(state.after);
   }, 40_000);
 
+  // What a ring does whose electrodes sit deep: the highest gain floods, and a step down next to nothing is left.
+  const DEEP = { signal: 150, noise: 2 };
+  const faintBelowTop = (ring: SimulatedRing, pressure: number) => () => (ring.touchConfig.sensitivity === 0 ? 1 : pressure);
+
+  it('goes back to the gain that followed the finger when a lower one feels nothing', async () => {
+    const ring = await connected({ protoVersion: 100, touch: DEEP });
+    // 300 counts times 0.03: under what counts as a touch.
+    void finger(ring, faintBelowTop(ring, 0.03));
+    void startCalibration();
+    const started = Date.now();
+    await finished();
+    const state = useCalibration.getState();
+    // Not waited out until the sweep times out, and not a failure: the lower gain is given up.
+    expect(state.failure).toBeNull();
+    expect(state.phase).toBe('done');
+    expect(Date.now() - started).toBeLessThan(12_000);
+    expect(state.rounds.map((round) => round.gain)).toEqual([0]);
+    expect(state.after!.sensitivity).toBe(0);
+    expect(state.held).toEqual([true, true, true, true, true, true]);
+    expect(state.clipped).toBe(true);
+    expect(ring.touchConfig).toEqual(state.after);
+    expect(load(TOUCH_RESTORE, null)).toBeNull();
+    moving = false;
+    await wait(400);
+    expect((await felt(ring, [0, 0.4, 0.8, 1])).every((position) => position !== null)).toBe(true);
+  }, 40_000);
+
+  it('goes back as well when the lower gain follows the finger but leaves it too faint for thresholds', async () => {
+    // A tenth of the pressure: 30 counts in the middle of the strip, 15 at its ends.
+    const ring = await connected({ protoVersion: 100, touch: { ...DEEP, shares: [0.5, 0.6, 1, 1, 0.6, 0.5] } });
+    void finger(ring, faintBelowTop(ring, 0.1));
+    void startCalibration();
+    await finished();
+    const state = useCalibration.getState();
+    // The lower gain was measured, and that is all: the run does not end as "too weak" over it.
+    expect(state.failure).toBeNull();
+    expect(state.rounds.map((round) => round.gain)).toEqual([0, 1]);
+    expect(state.after!.sensitivity).toBe(0);
+    expect(state.held.some(Boolean)).toBe(true);
+    expect(ring.touchConfig).toEqual(state.after);
+  }, 40_000);
+
+  // A finger that is felt less far along the strip, and a far end at a twentieth of the near end.
+  const FAR_END = { signal: 200, shares: [1, 1, 1, 0.5, 0.1, 0.05], noise: 1, reach: 0.15, config: { sensitivity: 0 } };
+
+  it('older firmware stays at the highest gain when single electrodes reach the cap', async () => {
+    const ring = await connected({ protoVersion: 100, touch: FAR_END });
+    void finger(ring, 1, 80);
+    const asked = answering([true]);
+    void startCalibration();
+    await finished();
+    const state = useCalibration.getState();
+    expect(state.failure).toBeNull();
+    expect(asked).toEqual([]);
+    // Protocol 0.1.0 has no recalibrate command either.
+    expect(state.baseline).toBe('toggle');
+    // The near electrodes are at the cap one or two at a time: the finger can be followed, so that is it.
+    expect(state.rounds.map((round) => round.gain)).toEqual([0]);
+    expect(state.after!.sensitivity).toBe(0);
+    expect(state.held).toEqual([false, false, false, false, false, false]);
+    expect(state.clipped).toBe(true);
+    expect(state.leftOut).toEqual([false, false, false, false, false, false]);
+    // The thresholds sit under the far end's 40 counts.
+    expect(state.after!.enterThreshold).toBeLessThan(state.rounds[0]!.peaks[5]!);
+    expect(ring.touchConfig).toEqual(state.after);
+    moving = false;
+    await wait(400);
+    expect((await felt(ring, [0, 0.4, 0.8, 1])).every((position) => position !== null)).toBe(true);
+  }, 60_000);
+
+  it('a ring with protocol 0.1.1 turns down the electrodes at the cap and leaves the far ones all the gain', async () => {
+    const ring = await connected({ touch: FAR_END });
+    void finger(ring, 1, 80);
+    const asked = answering([true]);
+    void startCalibration();
+    await finished();
+    const state = useCalibration.getState();
+    expect(state.failure).toBeNull();
+    expect(asked).toEqual([]);
+    const after = state.after!;
+    // The strip stays at the highest gain. The three near electrodes go down to where they read 200, each by
+    // itself; the two far ones keep the highest gain and get the ring's own gain on top.
+    expect(after.sensitivity).toBe(0);
+    expect(after.electrodeSensitivityOffset!.slice(0, 3)).toEqual([3, 3, 3]);
+    expect(after.electrodeSensitivityOffset!.slice(4)).toEqual([0, 0]);
+    expect(after.electrodeGainPct![5]).toBeGreaterThan(300);
+    expect(after.electrodeGainPct![4]).toBeGreaterThan(200);
+    expect(state.leftOut).toEqual([false, false, false, false, false, false]);
+    expect(state.clipped).toBe(false);
+    expect(ring.touchConfig).toEqual(after);
+    moving = false;
+    await wait(400);
+    const positions = await felt(ring, [0, 0.4, 0.8, 1]);
+    expect(positions.every((position) => position !== null)).toBe(true);
+    expect(positions[3]!).toBeGreaterThan(0.85);
+  }, 60_000);
+
   it('starts from an even strip and, when cancelled, puts an earlier electrode calibration back', async () => {
     const earlier = { sensitivity: 2, electrodeSensitivityOffset: [-1, 0, 0, 0, 0, 0], electrodeGainPct: [150, 100, 100, 100, 100, 120] };
-    const ring = await connected({ fwVersion: '2.2.9', touch: { signal: 150, noise: 2, config: earlier } });
+    const ring = await connected({ touch: { signal: 150, noise: 2, config: earlier } });
     const before = ring.touchConfig;
     void startCalibration();
     for (let i = 0; i < 500 && ring.touchConfig.electrodeSensitivityOffset![0] !== 0; i += 1) await wait(20);
@@ -430,7 +521,7 @@ describe('a whole calibration', () => {
   }, 30_000);
 
   it('moving the whole strip keeps electrodes on the scale', async () => {
-    const ring = await connected({ fwVersion: '2.2.9', touch: { config: { sensitivity: 1, electrodeSensitivityOffset: [-1, 0, 0, 0, 0, 1] } } });
+    const ring = await connected({ touch: { config: { sensitivity: 1, electrodeSensitivityOffset: [-1, 0, 0, 0, 0, 1] } } });
     // 0 - 1 would leave the scale: that electrode stops at the top setting, the others keep their distance.
     expect(await setSensitivity(0)).toBe(true);
     expect(ring.touchConfig).toMatchObject({ sensitivity: 0, electrodeSensitivityOffset: [0, 0, 0, 0, 0, 1] });
@@ -438,20 +529,22 @@ describe('a whole calibration', () => {
     expect(ring.touchConfig).toMatchObject({ sensitivity: 3, electrodeSensitivityOffset: [0, 0, 0, 0, 0, 0] });
   });
 
-  it('leaves a strip that already reads well at its gain', async () => {
-    const ring = await connected({ fwVersion: '2.2.8', touch: { signal: 210, noise: 2 } });
+  it('older firmware stops going down as soon as the finger no longer floods the strip', async () => {
+    const ring = await connected({ protoVersion: 100, touch: { signal: 210, noise: 2 } });
     void finger(ring);
     void startCalibration();
     await finished();
     const state = useCalibration.getState();
-    expect(state.rounds.map((round) => round.gain)).toEqual([3]);
-    expect(state.after!.sensitivity).toBe(3);
-    // 210 counts leave room for the chip's own threshold.
+    // 840 and 420 counts flood the strip. At 280 the electrodes still reach the cap, two at a time, and the
+    // finger can be placed: the lowest gain is not tried.
+    expect(state.rounds.map((round) => round.gain)).toEqual([0, 1, 2]);
+    expect(state.after!.sensitivity).toBe(2);
+    expect(state.held).toEqual([false, false, false, false, false, false]);
     expect(state.after!.enterThreshold).toBeGreaterThanOrEqual(128);
   }, 30_000);
 
   it('cancelling puts the old settings back', async () => {
-    const ring = await connected({ fwVersion: '2.2.8', touch: { signal: 150, noise: 3, config: { sensitivity: 1 } } });
+    const ring = await connected({ protoVersion: 100, touch: { signal: 150, noise: 3, config: { sensitivity: 1 } } });
     const before = { ...ring.touchConfig };
     void finger(ring);
     void startCalibration();
@@ -467,7 +560,7 @@ describe('a whole calibration', () => {
   }, 30_000);
 
   it('after a lost link, the old settings come back at the next connection', async () => {
-    const ring = await connected({ fwVersion: '2.2.8', touch: { signal: 150, noise: 3, config: { sensitivity: 1 } } });
+    const ring = await connected({ protoVersion: 100, touch: { signal: 150, noise: 3, config: { sensitivity: 1 } } });
     const before = { ...ring.touchConfig };
     void finger(ring);
     void startCalibration();
@@ -484,7 +577,7 @@ describe('a whole calibration', () => {
   }, 30_000);
 
   it('going back after a finished calibration restores the old settings', async () => {
-    const ring = await connected({ fwVersion: '2.2.8', touch: { signal: 150, noise: 3, config: { sensitivity: 1 } } });
+    const ring = await connected({ protoVersion: 100, touch: { signal: 150, noise: 3, config: { sensitivity: 2 } } });
     const before = { ...ring.touchConfig };
     void finger(ring);
     void startCalibration();
@@ -497,7 +590,7 @@ describe('a whole calibration', () => {
   }, 30_000);
 
   it('stops when the strip is never free', async () => {
-    const ring = await connected({ fwVersion: '2.2.8' });
+    const ring = await connected({ protoVersion: 100 });
     const before = { ...ring.touchConfig };
     await currentSession()!.enableNotifications('touch');
     let on = true;
@@ -517,14 +610,14 @@ describe('a whole calibration', () => {
   }, 30_000);
 
   it('stops when nobody touches the strip', async () => {
-    await connected({ fwVersion: '2.2.8', touch: { config: { sensitivity: 0 } } });
+    await connected({ protoVersion: 100, touch: { config: { sensitivity: 0 } } });
     void startCalibration();
     await finished();
     expect(useCalibration.getState()).toMatchObject({ phase: 'failed', failure: 'untouched', restored: true });
   }, 30_000);
 
   it('does not start while the motion stream runs', async () => {
-    const ring = await connected({ fwVersion: '2.2.8' });
+    const ring = await connected({ protoVersion: 100 });
     expect(await startStream('live', 'realtime', 240)).toBe(true);
     await startCalibration();
     expect(useCalibration.getState()).toMatchObject({ phase: 'failed', failure: 'streaming' });

@@ -2,7 +2,9 @@ import type { MouseEventHandler } from 'react';
 import { useDev } from '../dev';
 import { href, type Route } from '../route';
 import { statusLine, useRing } from '../store';
+import { useUpdate } from '../update';
 import { Logo } from './Logo';
+import { t } from '../i18n';
 
 /**
  * The one navigation column. Pages show it as a fixed sidebar and the home page as a drawer; both get the
@@ -11,25 +13,30 @@ import { Logo } from './Logo';
 export function Nav({ current, className, onClose, onMouseLeave }: { current: Route; className: string; onClose?: () => void; onMouseLeave?: MouseEventHandler }) {
   const page = (...routes: Route[]) => (routes.includes(current) ? 'page' : undefined);
   const developer = useDev((state) => state.enabled);
+  const updateReady = useUpdate((state) => state?.phase === 'ready');
   return (
-    <nav className={`nav ${className}`} aria-label="主导航" onMouseLeave={onMouseLeave}>
+    <nav className={`nav ${className}`} aria-label={t('主导航')} onMouseLeave={onMouseLeave}>
       <div className="top">
-        <a href={href('home')} aria-label="首页" onClick={onClose}>
+        <a href={href('home')} aria-label={t('首页')} onClick={onClose}>
           <Logo />
         </a>
-        {onClose && <button className="close" onClick={onClose} aria-label="收起菜单" />}
+        {onClose && <button className="close" onClick={onClose} aria-label={t('收起菜单')} />}
       </div>
       <div className="navlinks">
-        <a href={href('home')} aria-current={page('home')} onClick={onClose}>首页</a>
-        <a href={href('rings')} aria-current={page('rings', 'update')}>我的戒指</a>
-        <a href={href('connect')} aria-current={page('connect')}>连接戒指</a>
+        <a href={href('home')} aria-current={page('home')} onClick={onClose}>{t('首页')}</a>
+        <a href={href('rings')} aria-current={page('rings', 'update')}>{t('我的戒指')}</a>
+        <a href={href('connect')} aria-current={page('connect')}>{t('连接戒指')}</a>
+        <a href={href('settings')} aria-current={page('settings')}>
+          {t('设置')}
+          {updateReady && <i className="badge" role="img" aria-label={t('有新版本可以安装')} />}
+        </a>
       </div>
       {developer && (
         <div className="navlinks">
-          <div className="navgroup">开发者</div>
-          <a href={href('live')} aria-current={page('live')}>实时数据</a>
-          <a href={href('record')} aria-current={page('record')}>录制</a>
-          <a href={href('advanced')} aria-current={page('advanced')}>高级</a>
+          <div className="navgroup">{t('开发者')}</div>
+          <a href={href('live')} aria-current={page('live')}>{t('实时数据')}</a>
+          <a href={href('record')} aria-current={page('record')}>{t('录制')}</a>
+          <a href={href('advanced')} aria-current={page('advanced')}>{t('高级')}</a>
         </div>
       )}
       <NavFoot />
@@ -45,7 +52,7 @@ function NavFoot() {
   return (
     <div className="navfoot">
       <span className={line?.on ? 'dot on' : 'dot'} />
-      <span className="grow">{ring ? ring.name : '未连接'}</span>
+      <span className="grow">{ring ? ring.name : t('未连接')}</span>
       <span>{percent}</span>
     </div>
   );

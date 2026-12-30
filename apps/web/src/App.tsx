@@ -5,6 +5,7 @@ import { DevLive } from './pages/DevLive';
 import { DevRecord } from './pages/DevRecord';
 import { Home } from './pages/Home';
 import { Rings } from './pages/Rings';
+import { Settings } from './pages/Settings';
 import { Update } from './pages/Update';
 import { useEffect } from 'react';
 import { go, useRoute } from './route';
@@ -14,11 +15,13 @@ import { dismiss, useRing } from './store';
 const SHOW_OK_MS = 2600;
 const SHOW_BAD_MS = 7000;
 import { Shell } from './ui/Shell';
+import { t } from './i18n';
 
 const PAGES = {
   connect: <Connect />,
   rings: <Rings />,
   update: <Update />,
+  settings: <Settings />,
   live: <DevLive />,
   record: <DevRecord />,
   advanced: <DevAdvanced />,
@@ -51,7 +54,7 @@ export function App() {
         <div className={notice.ok ? 'notice ok' : 'notice bad'} role={notice.ok ? 'status' : 'alert'}>
           <i aria-hidden="true" />
           <span>{notice.text}</span>
-          <button onClick={dismiss} aria-label="关闭提示">✕</button>
+          <button onClick={dismiss} aria-label={t('关闭提示')}>✕</button>
         </div>
       )}
     </>

@@ -7,6 +7,12 @@ export const WANTED = 'synoring.wanted.v1';
 /** Touch settings to put back on a ring whose calibration was cut short: { serial, config }. */
 export const TOUCH_RESTORE = 'synoring.touch-restore.v1';
 
+/** How the Qvar chart shows its signal: 'raw', 'level' or 'clean'. */
+export const QVAR_VIEW = 'synoring.qvar-view.v1';
+
+/** The language chosen in the settings: 'zh', 'en', or 'system' to follow the system. */
+export const LANGUAGE = 'synoring.language.v1';
+
 /** Whether the developer pages are shown. */
 export const DEVELOPER = 'synoring.developer.v1';
 

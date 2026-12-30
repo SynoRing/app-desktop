@@ -2,20 +2,21 @@
 import {
   RingCommandError,
   RingDisconnected,
+  ProtocolMismatch,
   RingNotFound,
-  RingProtocolMismatch,
   RingSession,
   RingTimeoutError,
   type DeviceInfo,
   type DeviceStatus,
   type PowerPolicy,
   type Transport,
-} from '@synoring/core';
-import { SimulatedRing, type SimulatedRingOptions } from '@synoring/core/sim';
+} from '@synolabs/ringsdk';
+import { SimulatedRing, type SimulatedRingOptions } from '@synolabs/ringsdk/sim';
 import { create } from 'zustand';
 import { desktop } from './ble/desktop';
-import { WebBluetoothTransport, bluetoothAvailable, rememberedRing, requestRing } from './ble/web-bluetooth';
+import { WebBluetoothTransport, bluetoothAvailable, rememberedRing, requestRing, type BluetoothDeviceLike } from '@synolabs/ringsdk/web-bluetooth';
 import { load, RINGS, save, WANTED } from './persist';
+import { t } from './i18n';
 
 /** The firmware's own defaults (ringsdk/ringsdk/types.py:158-162), assumed until this app writes a policy. */
 export const DEFAULT_POLICY: PowerPolicy = { idleTimeoutS: 600, wakeOnTouch: true, wakeOnMotion: true, lowBatteryStandby: true };
@@ -28,6 +29,14 @@ const SETTLE_MS = 5000;
 const SCAN_MS = 20_000;
 // A browser may never answer a connect to a ring that is not there.
 const BROWSER_TRY_MS = 10_000;
+/** How long the waits below last, milliseconds. Tests shorten them. */
+export const waits = {
+  /**
+   * From the start of a connection to the end of the handshake. The platform's connect has no end of its own:
+   * asked for a ring that stopped advertising a moment ago, it waits until the ring comes back.
+   */
+  openMs: 15_000,
+};
 
 export interface SavedRing {
   serial: string;
@@ -61,6 +70,8 @@ export interface RingState {
   link: Link;
   /** Serial of the ring the link belongs to, while there is one. */
   active: string | null;
+  /** While a link is being opened: the platform's handle of the device it goes to (SavedRing.deviceId). */
+  opening: string | null;
   info: DeviceInfo | null;
   status: DeviceStatus | null;
   /** Shown in the corner for a moment. */
@@ -82,6 +93,7 @@ export const useRing = create<RingState>(() => {
     selected: known ? wanted : (rings[0]?.serial ?? null),
     link: 'offline',
     active: null,
+    opening: null,
     info: null,
     status: null,
     notice: null,
@@ -130,16 +142,33 @@ function want(serial: string | null): void {
   save(WANTED, serial);
 }
 
+// RingNotFound errors this app raised itself, with a message that is ready to show.
+const told = new WeakSet<Error>();
+function notFound(message: string): RingNotFound {
+  const error = new RingNotFound(message);
+  told.add(error);
+  return error;
+}
+
 /** Say what went wrong in the person's terms. */
 export function describe(error: unknown): string {
-  if (error instanceof RingProtocolMismatch) {
-    return `无法连接：戒指的协议是 v${error.device}，本应用需要 v${error.app}。请先升级${error.device < error.app ? '它的固件' : '本应用'}。`;
+  if (error instanceof ProtocolMismatch) {
+    return t('无法连接：戒指的协议是 {device}，本应用支持 {supported}。请先升级{a}。', { device: error.device, supported: error.supported, a: error.upgrade === 'firmware' ? t('它的固件') : t('本应用') });
   }
-  if (error instanceof RingNotFound) return /[\u4e00-\u9fff]/.test(error.message) ? error.message : '没有找到戒指。靠近一点，或先触摸唤醒它。';
-  if (error instanceof RingTimeoutError) return '戒指没有及时回应，请再试一次。';
-  if (error instanceof RingDisconnected) return '连接断开了，这次操作没有完成。';
-  if (error instanceof RingCommandError) return `戒指拒绝了这次操作（${error.detail || error.status}）。`;
-  if (error instanceof DOMException && error.name === 'SecurityError') return '需要先点一下页面，浏览器才允许使用蓝牙。';
+  if (error instanceof RingNotFound) {
+    // The SDK's own messages are English and written for developers; the app's are already in the person's language.
+    if (told.has(error)) return error.message;
+    return error.message === 'No ring was selected.' ? t('没有选中戒指。') : t('没有找到戒指。靠近一点，或先触摸唤醒它。');
+  }
+  if (error instanceof RingTimeoutError) {
+    console.warn(`[ring] ${error.message}`);
+    if (error.stage === 'write') return t('戒指没有及时回应，请再试一次。（指令没有送到戒指：蓝牙链路没有确认）');
+    if (error.stage === 'reply') return t('戒指没有及时回应，请再试一次。（指令送到了，但没有收到戒指的应答）');
+    return t('戒指没有及时回应，请再试一次。');
+  }
+  if (error instanceof RingDisconnected) return t('连接断开了，这次操作没有完成。');
+  if (error instanceof RingCommandError) return t('戒指拒绝了这次操作（{a}）。', { a: error.detail || error.status });
+  if (error instanceof DOMException && error.name === 'SecurityError') return t('需要先点一下页面，浏览器才允许使用蓝牙。');
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -150,7 +179,7 @@ async function release(): Promise<void> {
   for (const off of listeners) off();
   listeners = [];
   if (old) await old.close().catch(() => {});
-  set({ link: 'offline', active: null, info: null, status: null });
+  set({ link: 'offline', active: null, opening: null, info: null, status: null });
 }
 
 function mirror(info: DeviceInfo, status: DeviceStatus, transport: Transport): void {
@@ -169,14 +198,14 @@ function mirror(info: DeviceInfo, status: DeviceStatus, transport: Transport): v
     simulated: transport instanceof SimulatedRing,
   };
   const rings = known ? get().rings.map((old) => (old.serial === ring.serial ? ring : old)) : [...get().rings, ring];
-  set({ rings, selected: ring.serial, active: ring.serial, info, status, link: 'online', seeking: false });
+  set({ rings, selected: ring.serial, active: ring.serial, opening: null, info, status, link: 'online', seeking: false });
   save(RINGS, rings);
   want(ring.serial);
 }
 
 async function open(link: Transport): Promise<void> {
   await release();
-  set({ link: 'connecting', notice: null });
+  set({ link: 'connecting', opening: link.address, notice: null });
   const next = new RingSession(link);
   session = next;
   transport = link;
@@ -202,7 +231,8 @@ async function open(link: Transport): Promise<void> {
     }),
   ];
   try {
-    await next.open();
+    // Releasing the session hangs up, which also ends a connect the platform is still waiting on.
+    await within(next.open(), waits.openMs, t('连接戒指超时了。靠近一点，或先触摸唤醒它。'));
   } catch (error) {
     if (session === next) await release();
     throw error;
@@ -218,25 +248,27 @@ export async function attach(transport: Transport): Promise<void> {
 
 /** The simulated rings demo mode can find. The last one speaks an old protocol, to show that failure. */
 export const DEMO_RINGS: Array<SimulatedRingOptions & { name: string; serial: string; rssi: number }> = [
-  // Firmware that sets each electrode by itself, and a strip put together unevenly: the readings fall off towards
+  // Firmware with protocol 0.1.1, which sets each electrode by itself, and a strip put together unevenly: the readings fall off towards
   // the right end, and the last electrode sits so far from the shell that a sweep cannot reach it.
   {
-    name: 'RingV1-7A90',
+    name: 'SynoRing_7A90',
     serial: 'SIM0000000007A90',
     rssi: -52,
-    fwVersion: '2.2.9',
+    fwVersion: '0.2.0',
+    qvar: true,
     touch: { signal: 150, shares: [1, 0.97, 0.92, 0.84, 0.7, 0.4], noise: 3, drift: [6, 0, 9, 3, 0, 5], settleMs: 900, config: { sensitivity: 2 } },
   },
-  // A faint strip on older firmware, which has no recalibrate_touch.
+  // A faint strip on firmware with protocol 0.1.0, which has neither recalibrate_touch nor per-electrode settings.
   {
-    name: 'RingV1-3C12',
+    name: 'SynoRing_3C12',
     serial: 'SIM0000000003C12',
     rssi: -71,
     batteryPct: 41,
-    fwVersion: '2.2.6',
+    fwVersion: '0.1.0',
+    protoVersion: 100,
     touch: { signal: 70, shares: [0.9, 1, 1, 0.95, 1, 0.85], noise: 2, settleMs: 900 },
   },
-  { name: 'RingV1-01F4', serial: 'SIM00000000001F4', rssi: -80, protoVersion: 1 },
+  { name: 'SynoRing_01F4', serial: 'SIM00000000001F4', rssi: -80, protoVersion: 1 },
 ];
 
 export function simulated(serial: string): Transport {
@@ -259,7 +291,7 @@ let asks = 0;
  * Ask the platform for one known ring. The desktop shell scans and answers by itself once it sees the device;
  * a browser can only show its chooser, which needs a click.
  */
-async function ask(deviceId: string): Promise<BluetoothDevice> {
+async function ask(deviceId: string): Promise<BluetoothDeviceLike> {
   const bridge = desktop;
   if (!bridge) return requestRing();
   const mine = ++asks;
@@ -267,7 +299,7 @@ async function ask(deviceId: string): Promise<BluetoothDevice> {
   // The shell's scan has no end of its own that the page can see, so the page ends it.
   const timer = setTimeout(() => mine === asks && bridge.cancel(), SCAN_MS);
   try {
-    return await new Promise<BluetoothDevice>((resolve, reject) => {
+    return await new Promise<BluetoothDeviceLike>((resolve, reject) => {
       // Asking for a device is only allowed from a user gesture; the shell supplies one.
       (globalThis as { synoAsk?: () => void }).synoAsk = () => void requestRing().then(resolve, reject);
       bridge.gesture('synoAsk');
@@ -296,9 +328,9 @@ function reachable(ring: SavedRing): boolean {
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-function within<T>(work: Promise<T>, ms: number): Promise<T> {
+function within<T>(work: Promise<T>, ms: number, why = t('戒指没有回应。')): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new RingNotFound('戒指没有回应。')), ms);
+    const timer = setTimeout(() => reject(notFound(why)), ms);
     work.then(resolve, reject).finally(() => clearTimeout(timer));
   });
 }
@@ -336,9 +368,9 @@ export function seek(delayMs = 0): void {
         return;
       } catch (error) {
         if (run !== search) return;
-        if (error instanceof RingProtocolMismatch) notify(describe(error));
+        if (error instanceof ProtocolMismatch) notify(describe(error));
         // A browser gets one try: without the shell it cannot wait for the ring to appear.
-        if (error instanceof RingProtocolMismatch || (!desktop && !ring.simulated)) {
+        if (error instanceof ProtocolMismatch || (!desktop && !ring.simulated)) {
           await release();
           set({ seeking: false });
           return;
@@ -352,7 +384,7 @@ export function seek(delayMs = 0): void {
 /** Reconnect a ring the app already knows, on the person's request. */
 export async function connectSaved(serial: string): Promise<void> {
   const ring = get().rings.find((saved) => saved.serial === serial);
-  if (!ring) throw new RingNotFound('这枚戒指已经不在列表里了。');
+  if (!ring) throw notFound(t('这枚戒指已经不在列表里了。'));
   pauseSeeking();
   set({ selected: serial });
   want(serial);
@@ -375,7 +407,7 @@ export async function disconnect(): Promise<void> {
 export async function act(run: (session: RingSession) => Promise<unknown>): Promise<boolean> {
   const live = session;
   if (!live || !live.isConnected) {
-    notify('戒指没有连接。');
+    notify(t('戒指没有连接。'));
     return false;
   }
   try {
@@ -410,18 +442,18 @@ export async function setPolicy(change: Partial<PowerPolicy>): Promise<boolean> 
 export async function setSensitivity(sensitivity: number): Promise<boolean> {
   return act(async (live) => {
     const current = live.status?.touchConfig;
-    if (!current) throw new Error('这枚戒指的固件不支持调节触摸灵敏度。');
+    if (!current) throw new Error(t('这枚戒指的固件不支持调节触摸灵敏度。'));
     // Electrodes calibrated to a chip setting of their own move along with the strip (the ring keeps their
     // offsets). One that would leave the scale of 0..3 stops at its end instead, or the ring would refuse the change.
     const offsets = current.electrodeSensitivityOffset?.map((offset) => Math.max(-sensitivity, Math.min(3 - sensitivity, offset)));
-    const applied = await live.setTouchConfig({ ...current, sensitivity, ...(offsets ? { electrodeSensitivityOffset: offsets } : {}) });
+    const applied = await live.setTouchConfig({ ...current, sensitivity, ...(offsets?.length ? { electrodeSensitivityOffset: offsets } : {}) });
     if (live.info) remember(live.info.serial, { sensitivity: applied.sensitivity });
     set({ status: await live.refreshStatus() });
   });
 }
 
 export async function sleep(): Promise<boolean> {
-  return act((live) => live.standby());
+  return act((live) => live.standby({ confirm: true }));
 }
 
 export async function ship(): Promise<boolean> {
@@ -429,14 +461,14 @@ export async function ship(): Promise<boolean> {
 }
 
 export async function reboot(): Promise<boolean> {
-  return act((live) => live.reboot());
+  return act((live) => live.reboot({ confirm: true }));
 }
 
 /** Reboot and say which kind happened: a hard reset the ring cannot do on battery becomes a soft one. Null on failure. */
 export async function rebootAs(hard: boolean): Promise<'soft' | 'hard' | null> {
   let kind: 'soft' | 'hard' | null = null;
   await act(async (live) => {
-    kind = await live.reboot({ hard });
+    kind = await live.reboot({ confirm: true, hard });
   });
   return kind;
 }
@@ -465,19 +497,20 @@ export function dismiss(): void {
 }
 
 /** One line for where a ring stands, as the home page and the lists word it. */
-export function statusLine(ring: SavedRing, state: Pick<RingState, 'active' | 'link' | 'status'> & Partial<Pick<RingState, 'wanted' | 'seeking'>>): { text: string; on: boolean } {
+export function statusLine(ring: SavedRing, state: Pick<RingState, 'active' | 'link' | 'status'> & Partial<Pick<RingState, 'wanted' | 'seeking' | 'opening'>>): { text: string; on: boolean } {
   if (state.active !== ring.serial || state.link === 'offline') {
-    if (state.active === null && state.link === 'connecting') return { text: '正在连接…', on: false };
-    if (ring.asleep === 'STANDBY') return { text: '已休眠 · 触摸戒指即可唤醒', on: false };
-    if (ring.asleep === 'SHIP') return { text: '运输模式 · 接上充电器才会唤醒', on: false };
-    if (state.seeking && state.wanted === ring.serial) return { text: '未连接 · 戒指出现后会自动连上', on: false };
-    return { text: '未连接', on: false };
+    // Only the ring the link is being opened to: the others are not connecting to anything.
+    if (state.active === null && state.link === 'connecting' && state.opening === ring.deviceId) return { text: t('正在连接…'), on: false };
+    if (ring.asleep === 'STANDBY') return { text: t('已休眠 · 触摸戒指即可唤醒'), on: false };
+    if (ring.asleep === 'SHIP') return { text: t('运输模式 · 接上充电器才会唤醒'), on: false };
+    if (state.seeking && state.wanted === ring.serial) return { text: t('未连接 · 戒指出现后会自动连上'), on: false };
+    return { text: t('未连接'), on: false };
   }
-  if (state.link === 'connecting') return { text: '正在连接…', on: false };
-  if (state.link === 'reconnecting') return { text: '连接断开，正在重连…', on: false };
+  if (state.link === 'connecting') return { text: t('正在连接…'), on: false };
+  if (state.link === 'reconnecting') return { text: t('连接断开，正在重连…'), on: false };
   const battery = state.status?.battery;
   const percent = battery?.percent == null ? '' : ` ${battery.percent}%`;
-  if (battery?.chargeDone) return { text: `已充满${percent ? ' ·' + percent : ''}`, on: true };
-  if (battery?.charging || battery?.vinPresent) return { text: `充电中${percent ? ' ·' + percent : ''}`, on: true };
-  return { text: percent ? `已连接 · 电量${percent}` : '已连接', on: true };
+  if (battery?.chargeDone) return { text: t('已充满{a}', { a: percent ? ' ·' + percent : '' }), on: true };
+  if (battery?.charging || battery?.vinPresent) return { text: t('充电中{a}', { a: percent ? ' ·' + percent : '' }), on: true };
+  return { text: percent ? t('已连接 · 电量{percent}', { percent }) : t('已连接'), on: true };
 }

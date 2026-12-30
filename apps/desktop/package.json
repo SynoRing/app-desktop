@@ -6,9 +6,15 @@
   "main": "main.mjs",
   "scripts": {
     "start": "electron .",
-    "dev": "electron . --dev"
+    "dev": "electron . --dev",
+    "stage": "node build.mjs",
+    "dist": "node build.mjs && electron-builder --win --publish never",
+    "release": "node build.mjs && electron-builder --win --publish always"
   },
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
+    "esbuild": "^0.28.2"
   }
 }

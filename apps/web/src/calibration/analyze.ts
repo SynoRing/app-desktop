@@ -1,7 +1,7 @@
 // The arithmetic of touch calibration, apart from any ring: what the six readings say while the strip is free,
 // what a sweep of the finger looks like, and which gain and thresholds follow. Readings are the firmware's
 // difference counts, 0 to 255 per electrode, left to right (ringsdk/docs/data-models.md:34).
-import type { TouchConfig } from '@synoring/core';
+import type { TouchConfig } from '@synolabs/ringsdk';
 
 export interface Reading {
   /** The ring's own clock, milliseconds. */
@@ -11,12 +11,6 @@ export interface Reading {
 
 /** Counts stop at 255 (ringv1/src/touch.c:47); a reading this high has probably lost its top. */
 export const CLIPPED = 250;
-// Counts per unit of capacitance at gain settings 0 to 3, relative to setting 3:
-// 0.1, 0.2, 0.3, 0.4 pF per 50 counts (ringv1/proto/ringv1.proto, TouchConfig.sensitivity).
-export const GAIN = [4, 2, 4 / 3, 1];
-// The strongest reading a gain may give: measured, and when only worked out from another gain.
-export const MAX_MEASURED = 240;
-const MAX_PREDICTED = 220;
 // What the ring accepts as an electrode's own gain, percent (ringv1/proto/ringv1.proto:201-204).
 const GAIN_PCT_MIN = 25;
 export const GAIN_PCT_MAX = 400;
@@ -134,7 +128,10 @@ export function sweepOf(run: readonly Reading[], level: number): Sweep {
   const covered = Array.from({ length: electrodes }, () => false);
   const peaks = Array.from({ length: electrodes }, () => 0);
   for (const reading of run) {
-    if (peak(reading) >= level) covered[strongest(reading)] = true;
+    const top = peak(reading);
+    if (top >= level) covered[strongest(reading)] = true;
+    // At the cap several electrodes read the same 255, and each of them has the finger on it.
+    if (top >= 255) reading.sensors.forEach((value, i) => value === top && (covered[i] = true));
     reading.sensors.forEach((value, i) => {
       if (value > peaks[i]!) peaks[i] = value;
     });
@@ -234,33 +231,6 @@ export function measure(sweeps: Sweep[], noise: number, ignore: readonly boolean
 }
 
 /**
- * Which chip setting each electrode should get, as an offset from the strip's setting `level` (0 or negative:
- * more gain). An electrode clearly weaker than the strongest one moves to the setting that is worked out to
- * bring it closest to the strongest, without getting near the 255 cap. The steps are coarse (1.33, 1.5 and 2
- * times), so what is left over is for the electrode's own gain; and since the reading at another setting is
- * only worked out, the result has to be measured before it is trusted. An electrode that shows no sign of a
- * finger at all is left alone.
- */
-export function electrodeLevels(peaks: readonly number[], level: number, noise: number): number[] {
-  const top = Math.max(1, ...peaks);
-  return peaks.map((value) => {
-    if (value <= 2 * noise + 4 || value >= top * UNEVEN_BELOW) return 0;
-    let best = level;
-    let error = Math.abs(Math.log(value / top));
-    for (let chip = level - 1; chip >= 0; chip -= 1) {
-      const predicted = (value * GAIN[chip]!) / GAIN[level]!;
-      if (predicted > MAX_PREDICTED) break;
-      const off = Math.abs(Math.log(predicted / top));
-      if (off < error) {
-        best = chip;
-        error = off;
-      }
-    }
-    return best - level;
-  });
-}
-
-/**
  * The gain, in percent, that brings each electrode's strongest reading up to the strongest electrode's. An
  * electrode on which a finger does not reach the contact level is left at 100: multiplying it would mostly
  * multiply its noise.
@@ -290,25 +260,11 @@ export function levelled(capture: Capture, gains: readonly number[] | null): { m
 }
 
 /**
- * The gain to use, given what has been measured so far: the highest one whose strongest reading stays clear of
- * the 255 cap. A gain not measured yet is judged by scaling the nearest measurement that was not clipped, and
- * has to be measured before it is trusted, which is what `measured: false` asks for.
+ * Whether a finger floods the strip: for more than a moment, three or more electrodes sit at the cap at once.
+ * A finger covers about two, so with three at the cap there is no telling where along them it is.
  */
-export function pickGain(measured: ReadonlyMap<number, Measurement>): { gain: number; measured: boolean } {
-  const clear = [...measured].filter(([, m]) => m.max < CLIPPED);
-  for (let gain = 0; gain < GAIN.length; gain += 1) {
-    const known = measured.get(gain);
-    if (known) {
-      if (known.max <= MAX_MEASURED) return { gain, measured: true };
-      continue;
-    }
-    // With every measurement clipped there is nothing to scale from: go straight to the lowest gain, below.
-    if (clear.length === 0) continue;
-    const [from, basis] = clear.reduce((a, b) => (Math.abs(a[0] - gain) <= Math.abs(b[0] - gain) ? a : b));
-    if ((basis.max * GAIN[gain]!) / GAIN[from]! <= MAX_PREDICTED) return { gain, measured: false };
-  }
-  // Even the lowest gain clips: it is still the best there is.
-  return { gain: GAIN.length - 1, measured: measured.has(GAIN.length - 1) };
+export function flooded(runs: ReadonlyArray<readonly Reading[]>, skip: readonly boolean[] = []): boolean {
+  return runs.some((run) => run.filter((reading) => reading.sensors.filter((value, i) => !skip[i] && value >= CLIPPED).length >= 3).length >= 3);
 }
 
 /**

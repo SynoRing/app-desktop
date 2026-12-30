@@ -1,25 +1,27 @@
-// Touch calibration, step by step, against the connected ring: take a baseline, read the idle noise, have the
-// person sweep a finger along the strip, choose the gain, check it with another sweep if it changed, even out the
-// electrodes where the firmware can (2.2.9), then write thresholds that fit what was measured. An electrode that
-// several sweeps in a row fail to reach is put to the person: skip it, or try again. The arithmetic is in ./analyze.
-import { AckStatus, RingCommandError, RingTimeoutError, type RingSession, type TouchConfig, type TouchFrame } from '@synoring/core';
+// Touch calibration, step by step, against the connected ring: put the strip at the highest gain, take a
+// baseline, read the idle noise, have the person sweep a finger along the strip, then weigh the electrodes one by
+// one where the firmware can (protocol 0.1.1) and write thresholds that fit what was measured. The ring's build needs the
+// high gain, so a gain that follows the finger is never traded for a lower one: there only an electrode at the
+// cap is turned down, by itself; before that the whole strip goes a step down only when a finger floods it, and
+// comes back when the step loses the finger. An electrode that cannot be made out at the highest gain is put to
+// the person: skip it, or try again. The arithmetic is in ./analyze.
+import { AckStatus, RingCommandError, RingTimeoutError, type RingSession, type TouchConfig, type TouchFrame } from '@synolabs/ringsdk';
 import { create } from 'zustand';
 import { useDev } from '../dev';
 import { TOUCH_RESTORE, load, save } from '../persist';
 import { currentSession, describe, notify, useRing } from '../store';
+import { t } from '../i18n';
 import {
   CLIPPED,
   Contacts,
   GAIN_PCT_MAX,
-  MAX_MEASURED,
+  flooded,
   contactLevel,
   electrodeGains,
-  electrodeLevels,
   fingerAt,
   isQuiet,
   levelled,
   measure,
-  pickGain,
   restNoise,
   sweepFault,
   sweepOf,
@@ -50,13 +52,14 @@ export interface CalibrationState {
   sweep: number;
   sweeps: number;
   round: number;
-  /** While the gain is being changed: which way, or that single electrodes are being set. */
-  adjusting: 'lower' | 'raise' | 'electrodes' | null;
+  /** While the gain is being changed: down a step because the finger floods the strip, or single electrodes only. */
+  adjusting: 'lower' | 'electrodes' | null;
   /**
-   * Set while the person is asked about electrodes that sweep after sweep did not reach: which ones, each
-   * electrode's best reading in those sweeps, and the reading that counts as a touch.
+   * Set while the person is asked about electrodes that sweep after sweep did not reach, at the highest gain
+   * there is: which ones, each electrode's best reading in those sweeps, the reading that counts as a touch,
+   * and whether the gain was raised in this run to get there.
    */
-  ask: { missing: boolean[]; best: number[]; level: number } | null;
+  ask: { missing: boolean[]; best: number[]; level: number; raised: boolean } | null;
   /** Electrodes the person agreed to go on without. */
   skipped: boolean[];
   gain: number | null;
@@ -68,8 +71,10 @@ export interface CalibrationState {
   peaks: number[];
   evened: number[];
   leftOut: boolean[];
+  /** Electrodes for whose sake the strip kept a higher gain than its strongest readings would call for. */
+  held: boolean[];
   baseline: Baseline | null;
-  /** The result still reaches the 255 cap at the lowest gain. */
+  /** The result still reaches the 255 cap. */
   clipped: boolean;
   failure: Failure | null;
   failureText: string;
@@ -96,6 +101,7 @@ const INITIAL: CalibrationState = {
   peaks: [],
   evened: [],
   leftOut: BLANK,
+  held: BLANK,
   gain: null,
   before: null,
   after: null,
@@ -127,6 +133,8 @@ export const timing = {
   hintAfterMs: 8000,
   /** Give up waiting for a sweep. */
   sweepTimeoutMs: 40_000,
+  /** At a gain below one that worked: this long without a whole sweep, and the gain is taken as too low. */
+  lostAfterMs: 8000,
   /** A touch shorter than this is not a sweep. */
   sweepMinMs: 400,
   /** Readings under the contact level this long end a touch. */
@@ -135,8 +143,9 @@ export const timing = {
   showMs: 1200,
 };
 
-/** Sweeps in a row that miss the same electrodes before the person is asked about them. */
+/** Sweeps in a row that miss the same electrodes before that is taken as the strip's doing; two for an electrode that gave trouble before. */
 const ASK_AFTER = 3;
+const AGAIN_AFTER = 2;
 
 /** What a run is doing at the moment, so that a failure can say where it happened. */
 export type Step = 'notify' | 'profile' | 'free' | 'baseline' | 'noise' | 'sweep' | 'gain' | 'electrodes' | 'write';
@@ -165,7 +174,10 @@ let answer: ((skip: boolean) => void) | null = null;
 
 const ZERO = [0, 0, 0, 0, 0, 0];
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-const alike = (a: number[] | null | undefined, b: number[] | null | undefined): boolean => (!a || !b ? !a === !b : a.every((value, i) => value === b[i]));
+type List = readonly number[] | null | undefined;
+// A ring without per-electrode tuning reports its lists empty; a request may leave them out.
+const filled = (list: List): list is readonly number[] => !!list && list.length > 0;
+const alike = (a: List, b: List): boolean => (!filled(a) || !filled(b) ? filled(a) === filled(b) : a.every((value, i) => value === b[i]));
 const same = (a: TouchConfig | null | undefined, b: TouchConfig): boolean =>
   !!a &&
   a.enterThreshold === b.enterThreshold &&
@@ -243,7 +255,7 @@ async function free(token: number): Promise<void> {
 }
 
 /**
- * Have the chip take a new baseline. Firmware 2.2.8 has a command for it; before that, the chip only does so
+ * Have the chip take a new baseline. Protocol 0.1.1 has a command for it; before that, the chip only does so
  * when its gain changes (ringv1/src/touch.c:308-317), so the gain goes to its neighbour and back.
  */
 async function takeBaseline(token: number, session: RingSession, working: TouchConfig): Promise<Baseline> {
@@ -296,44 +308,102 @@ async function rest(token: number, session: RingSession, working: TouchConfig, f
   throw new Failed('still');
 }
 
+interface Wanted {
+  want: number;
+  /** Electrodes that an earlier round already could not reach. */
+  troubled: readonly boolean[];
+  /**
+   * Called when try after try misses the same electrodes, with those tries' readings: the electrodes to put to
+   * the person, or null to go on without them and without asking.
+   */
+  judge: (missing: boolean[], runs: Reading[][]) => { about: boolean[]; raised: boolean } | null;
+  /** A sweep that already shows what the round is for ends it, however many were wanted. */
+  settles: (run: Reading[]) => boolean;
+  /**
+   * A higher gain already gave whole sweeps. The round is then given up as `lost` when this gain does not: the
+   * person is not kept sliding over a strip that no longer feels the finger.
+   */
+  fallback: boolean;
+}
+
+interface Swept {
+  found: Sweep[];
+  runs: Reading[][];
+  missed: boolean[];
+  /** The round was given up: at this gain the finger could not be followed along the strip. */
+  lost: boolean;
+  /** Each electrode's strongest reading in the round. */
+  strongest: number[];
+}
+
 /**
- * Wait for `want` sweeps of the finger from one end of the strip to the other. A clipped one ends the wait early.
- * When sweep after sweep misses the same one or two electrodes, the person is asked whether to go on without them.
+ * Wait for `want` sweeps of the finger from one end of the strip to the other, or one that settles the round.
+ * When sweep after sweep misses the same one or two electrodes, `judge` says whether the round goes on without
+ * them (they come back as `missed`) or the person is asked.
  */
-function sweeps(token: number, noise: number, want: number): Promise<{ found: Sweep[]; runs: Reading[][] }> {
+function sweeps(token: number, noise: number, { want, troubled, judge, settles, fallback }: Wanted): Promise<Swept> {
   level = contactLevel(noise);
   let contacts = new Contacts(level, timing.endGapMs);
   const found: Sweep[] = [];
   const runs: Reading[][] = [];
+  type Try = { sweep: Sweep; run: Reading[] };
   // Touches long enough to be sweeps that did not pass every electrode, newest last.
-  let tries: Array<{ sweep: Sweep; run: Reading[] }> = [];
+  let tries: Try[] = [];
+  // Electrodes this round goes on without, unasked.
+  let missed = BLANK;
+  let settled = false;
   let lastEvent = Date.now();
+  let since = Date.now();
   let touched = false;
+  const strongest = [...ZERO];
   at('sweep');
   set({ phase: 'sweep', hint: null, sweep: 0, sweeps: want, covered: BLANK, ask: null });
   return new Promise((resolve, reject) => {
+    const excused = (): boolean[] => get().skipped.map((skip, i) => skip || missed[i]!);
     const finish = (settle: () => void): void => {
+      settled = true;
       clearInterval(watch);
       sink = null;
       answer = null;
       settle();
     };
     const take = (sweep: Sweep, run: Reading[]): void => {
+      if (settled) return;
       found.push(sweep);
       runs.push(run);
       set({ sweep: found.length, hint: null, covered: BLANK });
-      if (found.length >= want || sweep.max >= CLIPPED) finish(() => resolve({ found, runs }));
+      if (found.length >= want || settles(run)) finish(() => resolve({ found, runs, missed, lost: false, strongest }));
+    };
+    const giveUp = (why: string): void => {
+      console.debug(`[calibration] gain too low: ${why}; strongest readings ${strongest.join(' ')}`);
+      finish(() => resolve({ found, runs, missed, lost: true, strongest }));
+    };
+    // Go on without `gone`: the tries that led here were whole sweeps apart from those electrodes, and count now.
+    const pass = (gone: boolean[], asked: Try[]): void => {
+      missed = missed.map((was, i) => was || gone[i]!);
+      set({ hint: null, covered: BLANK });
+      for (const one of asked) {
+        if (found.length < want && !sweepFault(one.sweep, timing.sweepMinMs, excused())) take(one.sweep, one.run);
+      }
     };
     const watch = setInterval(() => {
       if (token !== run) return finish(() => reject(new Stopped()));
       // The clock does not run while the question is up.
-      if (get().ask) lastEvent = Date.now();
+      if (get().ask) lastEvent = since = Date.now();
+      // A finger still on the strip gets twice the time before the round is given up under it.
+      const sliding = Date.now() - since;
+      if (fallback && found.length === 0 && sliding > timing.lostAfterMs * (contacts.touching ? 2 : 1)) {
+        return giveUp(`no whole sweep in ${sliding} ms`);
+      }
       const waited = Date.now() - lastEvent;
       if (waited > timing.sweepTimeoutMs) return finish(() => reject(new Failed(touched ? 'timeout' : 'untouched')));
       if (waited > timing.hintAfterMs && !contacts.touching && get().hint === null) set({ hint: 'none' });
     }, 100);
     sink = (reading) => {
       if (get().ask) return;
+      reading.sensors.forEach((value, i) => {
+        if (value > (strongest[i] ?? 0)) strongest[i] = value;
+      });
       const ended = contacts.feed(reading);
       if (contacts.touching) {
         touched = true;
@@ -344,33 +414,46 @@ function sweeps(token: number, noise: number, want: number): Promise<{ found: Sw
       if (!ended) return;
       lastEvent = Date.now();
       const sweep = sweepOf(ended, level);
-      const fault = sweepFault(sweep, timing.sweepMinMs, get().skipped);
+      const fault = sweepFault(sweep, timing.sweepMinMs, excused());
       if (!fault) return take(sweep, ended);
       // A tap is just not a sweep; the other two tell the person what to change.
       set({ covered: BLANK, hint: fault === 'tap' ? get().hint : fault === 'fast' ? 'slower' : 'partial' });
       if (!sweepTry(sweep, timing.sweepMinMs)) return;
       tries = [...tries, { sweep, run: ended }].slice(-ASK_AFTER);
-      const missing = tries.length >= ASK_AFTER ? unreachable(tries.map((one) => one.sweep), get().skipped) : null;
+      if (fallback && found.length === 0) {
+        const gone = (one: Try): number => one.sweep.covered.filter((hit, i) => !hit && !excused()[i]).length;
+        // A slide that leaves out one or two electrodes is still the strip following the finger: the clock starts
+        // again. Slide after slide that leaves out more, with a gain that read the whole strip to go back to, is
+        // this gain's doing.
+        if (gone(tries[tries.length - 1]!) <= 2) since = Date.now();
+        else if (tries.length >= AGAIN_AFTER && tries.slice(-AGAIN_AFTER).every((one) => gone(one) > 2)) {
+          return giveUp(`${AGAIN_AFTER} slides in a row missed more than two electrodes`);
+        }
+      }
+      const missedBy = (count: number): boolean[] | null =>
+        tries.length >= count ? unreachable(tries.slice(-count).map((one) => one.sweep), excused()) : null;
+      const again = missedBy(AGAIN_AFTER);
+      const missing = again?.every((miss, i) => !miss || troubled[i]) ? again : missedBy(ASK_AFTER);
       if (!missing) return;
       const asked = tries;
       tries = [];
+      const verdict = judge(missing, asked.map((one) => one.run));
+      if (!verdict) return pass(missing, asked);
+      const { about } = verdict;
       answer = (skip) => {
         answer = null;
         contacts = new Contacts(level, timing.endGapMs);
-        lastEvent = Date.now();
-        if (!skip) return set({ ask: null, hint: null, covered: BLANK });
-        const skipped = get().skipped.map((was, i) => was || missing[i]!);
-        set({ ask: null, hint: null, covered: BLANK, skipped });
-        // The sweeps that led to the question were whole ones apart from these electrodes: they count now.
-        for (const one of asked) {
-          if (found.length < want && !sweepFault(one.sweep, timing.sweepMinMs, skipped)) take(one.sweep, one.run);
-        }
+        lastEvent = since = Date.now();
+        set({ ask: null, hint: null, covered: BLANK });
+        if (!skip) return;
+        set({ skipped: get().skipped.map((was, i) => was || about[i]!) });
+        pass(missing.map((miss, i) => miss && !about[i]), asked);
       };
-      console.debug(`[calibration] asking about electrodes ${missing.map((miss, i) => (miss ? i + 1 : '')).join('')}`);
+      console.debug(`[calibration] asking about electrodes ${about.map((miss, i) => (miss ? i + 1 : '')).join('')}`);
       set({
         hint: null,
         covered: BLANK,
-        ask: { missing, best: missing.map((_, i) => Math.max(...asked.map((one) => one.sweep.peaks[i]!))), level },
+        ask: { missing: about, best: about.map((_, i) => Math.max(...asked.map((one) => one.sweep.peaks[i]!))), level, raised: verdict.raised },
       });
     };
   });
@@ -384,7 +467,7 @@ export function answerSkip(skip: boolean): void {
 /** Change the strip's gain, or single electrodes' chip settings. The chip restarts and takes a new baseline, so the strip has to be free first. */
 async function adjust(token: number, session: RingSession, working: TouchConfig, next: TouchConfig): Promise<TouchConfig> {
   const whole = next.sensitivity !== working.sensitivity;
-  set({ phase: 'adjust', adjusting: !whole ? 'electrodes' : next.sensitivity > working.sensitivity ? 'lower' : 'raise', hint: null, covered: BLANK });
+  set({ phase: 'adjust', adjusting: whole ? 'lower' : 'electrodes', hint: null, covered: BLANK });
   const shown = Date.now();
   await free(token);
   set({ hint: null });
@@ -457,81 +540,142 @@ export async function startCalibration(): Promise<void> {
   const serial = session.info.serial;
   live = { session, serial, before };
   set({ phase: 'rest', before, gain: before.sensitivity });
-  // Firmware 2.2.9 sets each electrode by itself. The run starts from an even strip, so that what it measures
+  // A ring with protocol 0.1.1 sets each electrode by itself. The run starts from an even strip, so that what it measures
   // is the strip and not an earlier calibration; the ring's own gains do not touch the readings it sends.
-  const lists = !!before.electrodeGainPct;
+  const lists = filled(before.electrodeGainPct);
   let working: TouchConfig = lists ? { ...before, electrodeSensitivityOffset: ZERO } : before;
-  const measured = new Map<number, Measurement>();
   const captures = new Map<number, Capture>();
-  const round = async (fresh: boolean, want: number): Promise<{ result: Measurement; capture: Capture }> => {
+  // What the run has learnt of each electrode at each chip setting it was tried at: its strongest reading, and
+  // whether a finger on it could be made out there.
+  const seen: Array<Map<number, { peak: number; read: boolean }>> = ZERO.map(() => new Map());
+  let troubled = BLANK;
+  const readAbove = (i: number, chipLevel: number): boolean => [...seen[i]!].some(([at, was]) => at < chipLevel && was.read);
+  // The electrodes the ring could not make out in a capture. Its own gains count where it has them: an electrode
+  // that never out-reads its neighbour does once it is multiplied.
+  const unreadIn = (capture: Capture): boolean[] => {
+    const raw = levelled(capture, null);
+    return lists ? levelled(capture, electrodeGains(raw.measurement.peaks, raw.measurement.noise)).leftOut : raw.leftOut;
+  };
+  // Electrodes whose chip setting is no longer lowered: a lower one lost the finger there.
+  let pinned = BLANK;
+  /** Electrodes that reach the cap somewhere in these readings. */
+  const atCap = (runs: Reading[][]): boolean[] =>
+    ZERO.map((_, i) => !get().skipped[i] && runs.some((one) => one.some((reading) => reading.sensors[i]! >= CLIPPED)));
+  // Null when the round was given up: the gain is too low for the finger to be followed.
+  const round = async (fresh: boolean, want: number, fallback = false): Promise<{ result: Measurement; capture: Capture; unread: boolean[] } | null> => {
     if (get().rounds.length >= 9) throw new Failed('timeout');
     set({ round: get().rounds.length });
     const idle = await rest(token, session, working, fresh);
     const noise = restNoise(idle);
-    const got = await sweeps(token, noise, want);
-    const result = measure(got.found, noise, get().skipped);
-    set({ rounds: [...get().rounds, { gain: working.sensitivity, offsets: working.electrodeSensitivityOffset ?? ZERO, ...result }] });
-    return { result, capture: { idle, runs: got.runs } };
+    const levels = chip(working);
+    const got = await sweeps(token, noise, {
+      want,
+      troubled,
+      fallback,
+      // An electrode at the cap that gets a lower setting of its own: the next round measures it anyway.
+      settles: (run) => lists && atCap([run]).some((hit, i) => hit && levels[i]! < 3 && !pinned[i]),
+      judge: (missing, runs) => {
+        // Not a question for the person while the run can still do something about it: next to electrodes at the
+        // cap a weaker one is hidden until those are turned down, and one that a higher gain read goes back to it.
+        const lowering = lists ? atCap(runs).some((hit, i) => hit && levels[i]! < 3 && !pinned[i]) : levels[0]! < 3 && flooded(runs, get().skipped);
+        if (lowering) return null;
+        const unread = unreadIn({ idle, runs });
+        const about = missing.map((miss, i) => miss && unread[i]! && !readAbove(i, levels[i]!));
+        // `raised`: the electrode was already tried at a higher gain than this one.
+        return about.some(Boolean) ? { about, raised: about.some((miss, i) => miss && [...seen[i]!.keys()].some((at) => at < levels[i]!)) } : null;
+      },
+    });
+    if (got.lost) {
+      levels.forEach((at, i) => {
+        const had = seen[i]!.get(at);
+        seen[i]!.set(at, { peak: Math.max(had?.peak ?? 0, got.strongest[i] ?? 0), read: !!had?.read });
+      });
+      return null;
+    }
+    troubled = troubled.map((was, i) => was || got.missed[i]!);
+    const capture = { idle, runs: got.runs };
+    const skipped = get().skipped;
+    const result = measure(got.found, noise, skipped.map((skip, i) => skip || got.missed[i]!));
+    const unread = unreadIn(capture);
+    levels.forEach((at, i) => {
+      const had = seen[i]!.get(at);
+      seen[i]!.set(at, { peak: Math.max(had?.peak ?? 0, result.peaks[i]!), read: !!had?.read || !unread[i] });
+    });
+    set({ rounds: [...get().rounds, { gain: working.sensitivity, offsets: filled(working.electrodeSensitivityOffset) ? [...working.electrodeSensitivityOffset] : ZERO, ...result }] });
+    return { result, capture, unread: unread.map((miss, i) => miss && !skipped[i]) };
   };
+  /** Electrodes a finger cannot be made out on at this gain, though a higher gain read them. */
+  const lostAt = (gain: number): boolean[] =>
+    seen.map((had, i) => !get().skipped[i] && had.get(gain)?.read === false && readAbove(i, gain));
   try {
     detach.push(session.on('touch', intake));
-    at('notify');
-    await session.enableNotifications('touch');
     at('profile');
-    // The idle link delivers readings in bursts a third of a second apart; this one keeps them current.
-    // It only makes the picture smoother, so a ring that will not switch does not stop the calibration.
+    // Before the readings are asked for: the idle link cannot carry them as fast as the ring makes them, and
+    // once they back up the ring answers commands late (see settleTouch in ../dev). A ring that will not
+    // switch does not stop the calibration; the commands below are patient.
     await patient(() => session.setProfile('realtime')).catch((error: unknown) => {
       console.warn(`[calibration] stays on the idle link: ${error instanceof Error ? error.message : error}`);
     });
     current(token);
+    at('notify');
+    await session.enableNotifications('touch');
+    current(token);
     // From here the ring's settings may change. If this run is cut off, they are put back at the next connection.
     save(TOUCH_RESTORE, { serial, config: before });
 
-    // First the whole strip: the highest gain at which the strongest electrode stays clear of the cap.
-    let fresh = false;
-    let chosen: number | null = null;
-    for (let tries = 0; chosen === null; tries += 1) {
-      if (tries >= 6) throw new Failed('timeout');
-      let taken: { result: Measurement; capture: Capture };
-      try {
-        // The first round gets a sweep each way; a round that only checks a new gain gets one.
-        taken = await round(fresh, tries === 0 ? 2 : 1);
-      } catch (error) {
-        // Nothing felt at all: with gain to spare, the finger may simply be too faint at this one.
-        const higher = working.sensitivity - 1;
-        if (!(error instanceof Failed && error.why === 'untouched') || higher < 0 || measured.has(higher)) throw error;
-        working = await adjust(token, session, working, { ...working, sensitivity: higher });
-        fresh = true;
-        continue;
-      }
-      measured.set(working.sensitivity, taken.result);
-      captures.set(working.sensitivity, taken.capture);
-      const pick = pickGain(measured);
-      if (pick.measured) chosen = pick.gain;
-      else {
-        working = await adjust(token, session, working, { ...working, sensitivity: pick.gain });
-        fresh = true;
-      }
-    }
-
-    // Then electrode by electrode. One that reads clearly weaker gets a chip setting of its own, and a sweep each
-    // way shows what that really gives; one that then gets near the cap goes a step back.
-    let capture = captures.get(chosen)!;
+    // The ring's build puts the electrodes well under the shell, so the strip is read at the highest gain, and a
+    // gain at which the finger can be followed along the strip is kept: nothing lower is tried for the strip.
+    working = { ...working, sensitivity: 0 };
+    set({ gain: 0 });
+    const first = await round(false, 2);
+    if (!first) throw new Failed('timeout');
+    captures.set(0, first.capture);
+    let strip = 0;
+    let held = BLANK;
+    let capture = first.capture;
     let offsets = ZERO;
     if (lists) {
-      const even = measured.get(chosen)!;
-      let plan = electrodeLevels(even.peaks, chosen, even.noise);
-      for (let tries = 0; tries < 3 && plan.some((offset) => offset !== 0); tries += 1) {
-        working = await adjust(token, session, working, { ...working, sensitivity: chosen, electrodeSensitivityOffset: plan });
-        const taken = await round(true, 2);
-        const over = plan.map((offset, i) => offset < 0 && taken.result.peaks[i]! > MAX_MEASURED);
-        if (!over.some(Boolean)) {
-          capture = taken.capture;
-          offsets = plan;
+      // Electrode by electrode: one that sits close to the shell and reads at the cap gets a lower chip setting
+      // of its own, a step at a time, and a sweep each way shows what that gives. The ones further away keep
+      // all the gain there is. A step that costs an electrode its finger is taken back, for good.
+      let last = first;
+      for (let tries = 0; tries < 5; tries += 1) {
+        const capped = atCap(last.capture.runs);
+        const back = last.unread.map((miss, i) => miss && offsets[i]! > 0);
+        pinned = pinned.map((was, i) => was || back[i]!);
+        const plan = offsets.map((offset, i) => (back[i] ? offset - 1 : capped[i] && !pinned[i] && offset < 3 ? offset + 1 : offset));
+        if (alike(plan, offsets)) break;
+        working = await adjust(token, session, working, { ...working, electrodeSensitivityOffset: plan });
+        const taken = await round(true, 2, true);
+        if (!taken) {
+          // The finger could not be followed any more: the settings before this step stay.
+          held = plan.map((offset, i) => offset > offsets[i]!);
           break;
         }
-        plan = plan.map((offset, i) => (over[i] ? offset + 1 : offset));
+        held = held.map((was, i) => was || back[i]!);
+        last = taken;
+        capture = taken.capture;
+        offsets = plan;
       }
+    } else {
+      // Older firmware has one setting for the whole strip. It goes down only when the finger floods the strip
+      // (three electrodes at the cap at once, so the finger cannot be placed), one step at a time, and a step
+      // that loses the finger, or a single electrode, is taken back.
+      while (strip < 3 && flooded(captures.get(strip)!.runs, get().skipped)) {
+        const lower = strip + 1;
+        working = await adjust(token, session, working, { ...working, sensitivity: lower });
+        const taken = await round(true, 1, true);
+        const lost = lostAt(lower);
+        // Nor is a step taken that leaves the finger too faint for thresholds to fit.
+        const fits = taken && thresholdsFor(levelled(taken.capture, null).measurement, lower, before.releaseMs);
+        if (!fits || lost.some(Boolean)) {
+          held = lost.some(Boolean) ? lost : get().skipped.map((skip) => !skip);
+          break;
+        }
+        captures.set(lower, taken.capture);
+        strip = lower;
+      }
+      capture = captures.get(strip)!;
     }
 
     // Last, the gain the ring applies to each electrode itself, and thresholds that fit the evened readings.
@@ -539,18 +683,19 @@ export async function startCalibration(): Promise<void> {
     const raw = levelled(capture, null);
     let gains: number[] | null = null;
     let fitted = raw;
-    let target = lists ? null : thresholdsFor(raw.measurement, chosen, before.releaseMs);
+    let target = lists ? null : thresholdsFor(raw.measurement, strip, before.releaseMs);
     for (const cap of lists ? [GAIN_PCT_MAX, 300, 200, 150, 100] : []) {
       gains = electrodeGains(raw.measurement.peaks, raw.measurement.noise, cap);
       // An electrode that even its gain does not bring out is left as it is.
       const lost = levelled(capture, gains).leftOut;
       gains = gains.map((gain, i) => (lost[i] ? 100 : gain));
       fitted = levelled(capture, gains);
-      target = thresholdsFor(fitted.measurement, chosen, before.releaseMs);
+      target = thresholdsFor(fitted.measurement, strip, before.releaseMs);
       if (target) break;
     }
     if (!target) throw new Failed('weak');
-    if (lists) target = { ...target, electrodeSensitivityOffset: offsets, electrodeGainPct: gains };
+    // An electrode that is left out gets no chip setting of its own: there is nothing on it to bring out.
+    if (lists && gains) target = { ...target, electrodeSensitivityOffset: offsets.map((offset, i) => (fitted.leftOut[i] ? 0 : offset)), electrodeGainPct: gains };
     set({ phase: 'writing', hint: null, adjusting: null });
     // Going back to chip settings measured earlier restarts the chip once more.
     if (!sameChip(working, target)) await free(token);
@@ -565,6 +710,7 @@ export async function startCalibration(): Promise<void> {
       peaks: raw.measurement.peaks,
       evened: fitted.measurement.peaks,
       leftOut: fitted.leftOut,
+      held,
       clipped: raw.measurement.max >= CLIPPED,
       hint: null,
     });
@@ -595,7 +741,7 @@ export async function cancelCalibration(): Promise<void> {
   sink = null;
   if (running(state.phase) && held) {
     const restored = await putBack(held.session, held.before);
-    if (!restored) notify('没能把触摸设置恢复原样，下次连上这枚戒指时会自动恢复。');
+    if (!restored) notify(t('没能把触摸设置恢复原样，下次连上这枚戒指时会自动恢复。'));
   }
   await leave();
   set({ ...INITIAL });
@@ -608,8 +754,8 @@ export async function revertCalibration(): Promise<boolean> {
   if (!before || !session) return false;
   run += 1;
   const restored = await putBack(session, before);
-  if (restored) notify('已恢复校准前的触摸设置', true);
-  else notify('没能恢复触摸设置。');
+  if (restored) notify(t('已恢复校准前的触摸设置'), true);
+  else notify(t('没能恢复触摸设置。'));
   if (restored) {
     await leave();
     set({ ...INITIAL });
@@ -637,7 +783,7 @@ async function restorePending(): Promise<void> {
   try {
     if (!same(session.status?.touchConfig, pending.config)) {
       await patient(() => session.setTouchConfig(pending.config));
-      notify('上次的触摸校准没有做完，已恢复校准前的设置', true);
+      notify(t('上次的触摸校准没有做完，已恢复校准前的设置'), true);
     }
     save(TOUCH_RESTORE, null);
   } catch {

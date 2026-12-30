@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { desktop, type NearbyDevice } from '../ble/desktop';
-import { bluetoothAvailable, requestRing, WebBluetoothTransport } from '../ble/web-bluetooth';
+import { bluetoothAvailable, requestRing, WebBluetoothTransport } from '@synolabs/ringsdk/web-bluetooth';
 import { href } from '../route';
 import { attach, DEMO_RINGS, describe, pauseSeeking, seek, setDemo, simulated, useRing } from '../store';
 import { mark } from '../ui/Logo';
+import { t } from '../i18n';
 
 interface Found {
   id: string;
@@ -13,9 +14,9 @@ interface Found {
 type Phase = { at: 'idle' } | { at: 'connecting'; id: string } | { at: 'done'; id: string } | { at: 'failed'; id: string; why: string };
 
 const STEPS = [
-  ['唤醒', '触摸戒指，或把它放上充电座。'],
-  ['选择', '在右侧选你的戒指。出厂名字以 RingV1 开头。'],
-  ['握手', '读取戒指的身份和状态，并核对协议版本。'],
+  [t('唤醒'), t('触摸戒指，或把它放上充电座。')],
+  [t('选择'), t('在右侧选你的戒指。出厂名字以 SynoRing 开头。')],
+  [t('握手'), t('读取戒指的身份和状态，并核对协议版本。')],
 ] as const;
 
 // The platform's scan goes quiet after a minute (measured: no more reports after 60 s), so the page runs it in
@@ -89,7 +90,7 @@ export function Connect() {
       .finally(() => {
         clearTimeout(timer);
         if (mine !== round.current) return;
-        if (picked.current && !opened) setPhase({ at: 'failed', id: picked.current, why: '没有找到这枚戒指。靠近一点，或先触摸唤醒它。' });
+        if (picked.current && !opened) setPhase({ at: 'failed', id: picked.current, why: t('没有找到这枚戒指。靠近一点，或先触摸唤醒它。') });
         // Until a ring is connected, the next round follows: the list keeps refreshing, also after a failed try.
         if (!connected.current && Date.now() - roundStart.current > TOO_SHORT_MS) bridge.gesture('synoScan');
         else setScanning(false);
@@ -137,10 +138,10 @@ export function Connect() {
   const note = (device: Found): { text: string; tone: string } => {
     const mine = phase.at !== 'idle' && phase.id === device.id;
     const saved = state.rings.find((ring) => ring.deviceId === device.id || ring.serial === device.id);
-    if (mine && phase.at === 'connecting') return { text: '正在连接，核对协议版本…', tone: '' };
-    if (mine && phase.at === 'done') return { text: `已连接 · 固件 ${state.info?.fwVersion ?? ''} · 协议 v${state.info?.protoVersion ?? ''}`, tone: 'ok' };
+    if (mine && phase.at === 'connecting') return { text: t('正在连接，核对协议版本…'), tone: '' };
+    if (mine && phase.at === 'done') return { text: t('已连接 · 固件 {fwVersion} · 协议 {protocol}', { fwVersion: state.info?.fwVersion, protocol: state.info?.protocol }), tone: 'ok' };
     if (mine && phase.at === 'failed') return { text: phase.why, tone: 'bad' };
-    return { text: saved ? `上次连接过 · ${saved.name}` : '新戒指', tone: '' };
+    return { text: saved ? t('上次连接过 · {name}', { name: saved.name }) : t('新戒指'), tone: '' };
   };
 
   return (
@@ -148,8 +149,8 @@ export function Connect() {
       <div className="connect">
         <div className="intro">
           <div>
-            <h1>连接戒指</h1>
-            <p>同一时间只连接一枚戒指。连上新的一枚，之前那枚会自动断开。</p>
+            <h1>{t('连接戒指')}</h1>
+            <p>{t('同一时间只连接一枚戒指。连上新的一枚，之前那枚会自动断开。')}</p>
           </div>
           <ol className="steps">
             {STEPS.map(([title, text], i) => (
@@ -163,8 +164,8 @@ export function Connect() {
 
         <div className="found">
           <header>
-            <h2>{state.demo ? '演示用的模拟戒指' : '附近的戒指'}</h2>
-            {scanning && !state.demo && <div className="scan"><i /><span>正在扫描</span></div>}
+            <h2>{state.demo ? t('演示用的模拟戒指') : t('附近的戒指')}</h2>
+            {scanning && !state.demo && <div className="scan"><i /><span>{t('正在扫描')}</span></div>}
           </header>
 
           {found.map((device) => {
@@ -184,32 +185,32 @@ export function Connect() {
 
           {!state.demo && !desktop && (
             <div className="empty">
-              <span className="note">浏览器不能自己扫描。点下面的按钮，在系统弹出的列表里选你的戒指。</span>
+              <span className="note">{t('浏览器不能自己扫描。点下面的按钮，在系统弹出的列表里选你的戒指。')}</span>
               <button className="pill solid" onClick={choose} disabled={phase.at === 'connecting'}>
-                {phase.at === 'connecting' ? '正在连接…' : '选择戒指'}
+                {phase.at === 'connecting' ? t('正在连接…') : t('选择戒指')}
               </button>
               {phase.at === 'failed' && <span className="note bad" role="alert">{phase.why}</span>}
-              {phase.at === 'done' && <span className="note ok">已连接 · 固件 {state.info?.fwVersion} · 协议 v{state.info?.protoVersion}</span>}
+              {phase.at === 'done' && <span className="note ok">{t('已连接 · 固件 {fwVersion} · 协议 {protocol}', { fwVersion: state.info?.fwVersion, protocol: state.info?.protocol })}</span>}
             </div>
           )}
           {!state.demo && desktop && found.length === 0 && (
             <div className="empty">
-              <span className="note">{scanning ? '还没有发现戒指。触摸一下戒指把它唤醒。' : '扫描已停止。'}</span>
-              {!scanning && <button className="pill ghost" onClick={scan}>重新扫描</button>}
+              <span className="note">{scanning ? t('还没有发现戒指。触摸一下戒指把它唤醒。') : t('扫描已停止。')}</span>
+              {!scanning && <button className="pill ghost" onClick={scan}>{t('重新扫描')}</button>}
             </div>
           )}
 
-          {phase.at === 'done' && <a className="pill solid" style={{ alignSelf: 'flex-start', marginTop: 8 }} href={href('home')}>进入首页</a>}
+          {phase.at === 'done' && <a className="pill solid" style={{ alignSelf: 'flex-start', marginTop: 8 }} href={href('home')}>{t('进入首页')}</a>}
 
           <div className="help">
-            <strong>找不到戒指？</strong>
-            <div>休眠中的戒指要先触摸一下才会醒；运输模式下要接上充电器。</div>
+            <strong>{t('找不到戒指？')}</strong>
+            <div>{t('休眠中的戒指要先触摸一下才会醒；运输模式下要接上充电器。')}</div>
             {hasBluetooth ? (
               <button className="textlink" style={{ alignSelf: 'flex-start' }} onClick={() => { setPhase({ at: 'idle' }); setDemo(!state.demo); }}>
-                {state.demo ? '退出演示模式，连接真实戒指' : '手边没有戒指？用演示模式看看'}
+                {state.demo ? t('退出演示模式，连接真实戒指') : t('手边没有戒指？用演示模式看看')}
               </button>
             ) : (
-              <div>这个环境没有蓝牙接口，所以现在是演示模式：连接的是应用内置的模拟戒指。</div>
+              <div>{t('这个环境没有蓝牙接口，所以现在是演示模式：连接的是应用内置的模拟戒指。')}</div>
             )}
           </div>
         </div>

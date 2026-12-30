@@ -5,18 +5,15 @@
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "proto:sync": "node scripts/sync-proto.mjs",
-    "proto:gen": "buf generate proto",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "dev": "pnpm --filter @synoring/web dev",
     "build": "pnpm --filter @synoring/web build",
     "desktop": "pnpm --filter @synoring/web build && pnpm --filter @synoring/desktop start",
-    "desktop:dev": "pnpm --filter @synoring/desktop dev"
+    "desktop:dev": "pnpm --filter @synoring/desktop dev",
+    "desktop:dist": "pnpm --filter @synoring/web build && pnpm --filter @synoring/desktop dist"
   },
   "devDependencies": {
-    "@bufbuild/buf": "^1.75.0",
-    "@bufbuild/protoc-gen-es": "^2.17.0",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   }

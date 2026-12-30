@@ -11,4 +11,14 @@ contextBridge.exposeInMainWorld('synoDesktop', {
   cancel: () => ipcRenderer.send('ble:cancel'),
   prefer: (id) => ipcRenderer.send('ble:prefer', id),
   gesture: (name) => ipcRenderer.send('gesture', name),
+  update: {
+    state: () => ipcRenderer.invoke('update:state'),
+    onState(listener) {
+      const handler = (_event, state) => listener(state);
+      ipcRenderer.on('update:state', handler);
+      return () => ipcRenderer.removeListener('update:state', handler);
+    },
+    check: () => ipcRenderer.send('update:check'),
+    install: () => ipcRenderer.send('update:install'),
+  },
 });

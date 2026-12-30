@@ -7,12 +7,13 @@ import { Threads } from '../scene/Threads';
 import { connectSaved, describe, notify, sleep, statusLine, useRing } from '../store';
 import { Logo } from '../ui/Logo';
 import { Nav } from '../ui/Nav';
+import { t } from '../i18n';
 
 const REST_AFTER_MS = 3200;
 
 function idleText(seconds: number): string {
-  if (seconds === 0) return '关闭';
-  return seconds % 3600 === 0 ? `${seconds / 3600} 小时` : `${Math.round(seconds / 60)} 分钟`;
+  if (seconds === 0) return t('关闭');
+  return seconds % 3600 === 0 ? t('{n} 小时', { n: seconds / 3600 }) : t('{n} 分钟', { n: Math.round(seconds / 60) });
 }
 
 function useReducedMotion(): boolean {
@@ -122,14 +123,14 @@ export function Home() {
 
           <div className="actions reveal">
             {live ? (
-              <a className="pill solid" href={href('rings')}>戒指设置</a>
+              <a className="pill solid" href={href('rings')}>{t('戒指设置')}</a>
             ) : (
               <button className="pill solid" onClick={reconnect} disabled={busy || state.link === 'connecting'}>
-                {busy || state.link === 'connecting' ? '正在连接…' : '连接'}
+                {busy || state.link === 'connecting' ? t('正在连接…') : t('连接')}
               </button>
             )}
             <button className="pill ghost" onClick={() => setDetails(!details)} aria-expanded={details}>
-              <span>{details ? '收起' : '详细信息'}</span>
+              <span>{details ? t('收起') : t('详细信息')}</span>
               <svg className={details ? 'chevron up' : 'chevron'} viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M4 6.5 8 10.5 12 6.5" />
               </svg>
@@ -137,35 +138,35 @@ export function Home() {
           </div>
 
           {details && (
-            <section className="details" aria-label="详细信息">
+            <section className="details" aria-label={t('详细信息')}>
               <div className="cols">
                 <div>
-                  <small>充电</small>
-                  <b>{!live ? '未知' : battery?.chargeDone ? '已充满' : battery?.charging || battery?.vinPresent ? '充电中' : '未在充电'}</b>
-                  <span>{percent === null ? '电量未知' : `电量 ${percent}%${live ? '' : '（上次读到）'}`}</span>
+                  <small>{t('充电')}</small>
+                  <b>{!live ? t('未知') : battery?.chargeDone ? t('已充满') : battery?.charging || battery?.vinPresent ? t('充电中') : t('未在充电')}</b>
+                  <span>{percent === null ? t('电量未知') : t('电量 {percent}%{a}', { percent, a: live ? '' : t('（上次读到）') })}</span>
                 </div>
                 <div>
-                  <small>固件</small>
+                  <small>{t('固件')}</small>
                   <b>{ring.fwVersion}</b>
-                  <a href={href('update')}>从文件升级</a>
+                  <a href={href('update')}>{t('从文件升级')}</a>
                 </div>
                 <div>
-                  <small>自动休眠</small>
+                  <small>{t('自动休眠')}</small>
                   <b>{idleText(ring.policy.idleTimeoutS)}</b>
-                  <a href={href('rings')}>修改</a>
+                  <a href={href('rings')}>{t('修改')}</a>
                 </div>
               </div>
               <div className="foot">
-                <span className="grow">{ring.model} · 序列号尾号 {ring.serial.slice(-4)}</span>
-                {live ? <button onClick={() => void sleep()}>让戒指休眠</button> : <span>戒指没有连接时，这里是上次读到的数据</span>}
+                <span className="grow">{t('{model} · 序列号尾号 {serial}', { model: ring.model, serial: ring.serial.slice(-4) })}</span>
+                {live ? <button onClick={() => void sleep()}>{t('让戒指休眠')}</button> : <span>{t('戒指没有连接时，这里是上次读到的数据')}</span>}
               </div>
             </section>
           )}
         </div>
       </main>
 
-      <button className={`hint reveal${details || nav ? ' gone' : ''}`} onClick={() => setNav('click')}>点击空白处打开菜单</button>
-      <button className="playpause reveal" onClick={() => setPlaying(!playing)} aria-label={playing ? '暂停背景动效' : '播放背景动效'}>
+      <button className={`hint reveal${details || nav ? ' gone' : ''}`} onClick={() => setNav('click')}>{t('点击空白处打开菜单')}</button>
+      <button className="playpause reveal" onClick={() => setPlaying(!playing)} aria-label={playing ? t('暂停背景动效') : t('播放背景动效')}>
         {playing ? <i /> : <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0 9 5 1 10Z" fill="#FFFFFF" /></svg>}
       </button>
 

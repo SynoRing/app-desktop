@@ -1,8 +1,8 @@
 // The pages, addressed by the URL hash so the same build works from a server and from a file.
 import { useSyncExternalStore } from 'react';
 
-export type Route = 'home' | 'connect' | 'rings' | 'update' | 'live' | 'record' | 'advanced' | 'calibrate';
-const ROUTES: Route[] = ['home', 'connect', 'rings', 'update', 'live', 'record', 'advanced', 'calibrate'];
+export type Route = 'home' | 'connect' | 'rings' | 'update' | 'settings' | 'live' | 'record' | 'advanced' | 'calibrate';
+const ROUTES: Route[] = ['home', 'connect', 'rings', 'update', 'settings', 'live', 'record', 'advanced', 'calibrate'];
 
 function read(): Route {
   const name = location.hash.replace(/^#\/?/, '');

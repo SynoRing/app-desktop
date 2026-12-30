@@ -2,9 +2,12 @@
 // which is to choose a Bluetooth device without the browser's own chooser.
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { startUpdates } from './update.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
+// Run from the sources this is apps/desktop; installed, it is the packed app, which carries the built page with it
+// (build.mjs).
+const here = app.getAppPath();
+const PAGE = app.isPackaged ? path.join(here, 'web/index.html') : path.join(here, '../web/dist/index.html');
 const dev = process.argv.includes('--dev');
 const DEV_URL = 'http://localhost:5173';
 
@@ -69,7 +72,7 @@ function createWindow() {
   });
 
   if (dev) void win.loadURL(DEV_URL);
-  else void win.loadFile(path.join(here, '../web/dist/index.html'));
+  else void win.loadFile(PAGE);
 }
 
 const fromWindow = (event) => win !== null && event.sender === win.webContents;
@@ -90,8 +93,20 @@ ipcMain.on('gesture', (event, name) => {
   void win?.webContents.executeJavaScript(`typeof window.${name} === 'function' && void window.${name}()`, true);
 });
 
-app.whenReady().then(() => {
-  createWindow();
-  app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
-});
-app.on('window-all-closed', () => process.platform !== 'darwin' && app.quit());
+// A second launch brings the running window forward: two copies would reach for the same ring, and an update
+// cannot replace the files of a copy that is still running.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+  app.whenReady().then(() => {
+    createWindow();
+    startUpdates(() => win);
+    app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
+  });
+  app.on('window-all-closed', () => process.platform !== 'darwin' && app.quit());
+}

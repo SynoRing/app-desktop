@@ -1,0 +1,29 @@
+# Packs ./app (put together by build.mjs) into the Windows installer and the files the installed app reads to
+# update itself. `pnpm --filter @synoring/desktop dist` builds them into ./release without publishing;
+# the release workflow (.github/workflows/release.yml) builds and publishes them for a version tag.
+appId: org.synolabs.ring
+productName: Syno Ring
+copyright: Copyright © Syno Labs
+directories:
+  app: app
+  output: release
+  buildResources: build
+# ./app has no dependencies of its own to install or rebuild.
+npmRebuild: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  # Installs for the current user without asking for administrator rights, which an update in the background
+  # could not ask for either.
+  oneClick: true
+  perMachine: false
+  artifactName: Syno-Ring-Setup-${version}.${ext}
+# Where the installed app looks for a newer version. The repository is public, so it needs no token to read.
+# A release is published straight away: the app does not see drafts.
+publish:
+  provider: github
+  owner: SynoRing
+  repo: app-desktop
+  releaseType: release
