@@ -51,10 +51,10 @@ export function Settings() {
               <span>{t('界面语言')}</span>
               <span className="note">{updatingRing ? t('戒指正在更新固件，更新完才能切换语言。') : busy ? t('实时数据或录制正在进行，停止后才能切换语言。') : t('切换语言会重新载入应用，已连接的戒指会断开几秒再自己连回来。')}</span>
             </div>
-            <div className="choices" role="group" aria-label={t('界面语言')}>
-              <button className="choice" aria-pressed={choice === 'system'} disabled={busy} onClick={() => chooseLang('system')}>{t('跟随系统')}</button>
+            <div className="segments" role="group" aria-label={t('界面语言')}>
+              <button className="segment" aria-pressed={choice === 'system'} disabled={busy} onClick={() => chooseLang('system')}>{t('跟随系统')}</button>
               {LANGS.map((one) => (
-                <button key={one.id} className="choice" lang={one.id} aria-pressed={choice === one.id} disabled={busy} onClick={() => chooseLang(one.id)}>{one.name}</button>
+                <button key={one.id} className="segment" lang={one.id} aria-pressed={choice === one.id} disabled={busy} onClick={() => chooseLang(one.id)}>{one.name}</button>
               ))}
             </div>
           </div>
@@ -96,9 +96,9 @@ export function Settings() {
               <span className={update?.phase === 'failed' ? 'note bad' : 'note'} role="status">{desktop ? standing : t('在浏览器里打开的这一份随网页更新，不用另外安装。')}</span>
             </div>
             {update?.phase === 'ready' ? (
-              <button className="pill solid small" disabled={busy} onClick={installUpdate}>{t('重启并更新')}</button>
+              <button className="btn solid small" disabled={busy} onClick={installUpdate}>{t('重启并更新')}</button>
             ) : update && update.phase !== 'off' ? (
-              <button className="pill ghost small" aria-busy={update.phase === 'checking'} disabled={update.phase === 'downloading'} onClick={checkForUpdate}>{t('检查更新')}</button>
+              <button className="btn ghost small" aria-busy={update.phase === 'checking'} disabled={update.phase === 'downloading'} onClick={checkForUpdate}>{t('检查更新')}</button>
             ) : null}
           </div>
         </section>

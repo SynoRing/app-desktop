@@ -17,6 +17,7 @@ import { create } from 'zustand';
 import { desktop } from './ble/desktop';
 import { EarlyFirmwareLink } from './ble/early';
 import { WebBluetoothTransport, bluetoothAvailable, rememberedRing, requestRing, type BluetoothDeviceLike } from '@synolabs/ringsdk/web-bluetooth';
+import type { Finish } from './finish';
 import { load, RINGS, save, WANTED } from './persist';
 import { t } from './i18n';
 
@@ -58,6 +59,8 @@ export interface SavedRing {
   /** The app sent this ring to sleep and has not seen it since: 'STANDBY', 'SHIP' or null. */
   asleep: string | null;
   simulated: boolean;
+  /** The metal the person says it is; the ring itself does not know. */
+  finish?: Finish;
   /** At its last connection the ring ran the firmware from before the public protocol (src/ble/early.ts). */
   early?: boolean;
 }
@@ -207,6 +210,7 @@ function mirror(info: DeviceInfo, status: DeviceStatus, transport: Transport): v
     sensitivity: status.touchConfig?.sensitivity ?? known?.sensitivity ?? null,
     asleep: null,
     simulated: transport instanceof SimulatedRing,
+    ...(known?.finish ? { finish: known.finish } : {}),
     early: reported !== null,
   };
   const rings = known ? get().rings.map((old) => (old.serial === ring.serial ? ring : old)) : [...get().rings, ring];
@@ -263,13 +267,12 @@ export async function attach(transport: Transport): Promise<void> {
 }
 
 /** The simulated rings demo mode can find. The last one speaks an old protocol, to show that failure. */
-export const DEMO_RINGS: Array<SimulatedRingOptions & { name: string; serial: string; rssi: number }> = [
+export const DEMO_RINGS: Array<SimulatedRingOptions & { name: string; serial: string }> = [
   // Firmware with protocol 0.1.1, which sets each electrode by itself, and a strip put together unevenly: the readings fall off towards
   // the right end, and the last electrode sits so far from the shell that a sweep cannot reach it.
   {
     name: 'SynoRing_7A90',
     serial: 'SIM0000000007A90',
-    rssi: -52,
     fwVersion: '0.2.0',
     qvar: true,
     touch: { signal: 150, shares: [1, 0.97, 0.92, 0.84, 0.7, 0.4], noise: 3, drift: [6, 0, 9, 3, 0, 5], settleMs: 900, config: { sensitivity: 2 } },
@@ -278,13 +281,12 @@ export const DEMO_RINGS: Array<SimulatedRingOptions & { name: string; serial: st
   {
     name: 'SynoRing_3C12',
     serial: 'SIM0000000003C12',
-    rssi: -71,
     batteryPct: 41,
     fwVersion: '0.1.0',
     protoVersion: 100,
     touch: { signal: 70, shares: [0.9, 1, 1, 0.95, 1, 0.85], noise: 2, settleMs: 900 },
   },
-  { name: 'SynoRing_01F4', serial: 'SIM00000000001F4', rssi: -80, protoVersion: 1 },
+  { name: 'SynoRing_01F4', serial: 'SIM00000000001F4', protoVersion: 1 },
 ];
 
 // Firmware "installed" on a demo ring since the page was opened: a demo ring is made anew for every connection.
@@ -507,6 +509,10 @@ export async function forget(serial: string): Promise<void> {
   const rings = get().rings.filter((ring) => ring.serial !== serial);
   set({ rings, selected: get().selected === serial ? (rings[0]?.serial ?? null) : get().selected });
   save(RINGS, rings);
+}
+
+export function setFinish(serial: string, finish: Finish): void {
+  remember(serial, { finish });
 }
 
 export function select(serial: string): void {

@@ -11,8 +11,8 @@ export type LangChoice = Lang | 'system';
 
 /** Each language under its own name, as someone looking for it would read it. */
 export const LANGS: ReadonlyArray<{ id: Lang; name: string }> = [
-  { id: 'zh', name: '简体中文' },
   { id: 'en', name: 'English' },
+  { id: 'zh', name: '简体中文' },
 ];
 const TABLES: Record<Lang, Readonly<Record<string, string>> | null> = { zh: null, en };
 
@@ -27,9 +27,10 @@ export function systemLang(): Lang {
   return 'en';
 }
 
+/** English is the app's main language: it is what shows until the person picks another in the settings. */
 export function langChoice(): LangChoice {
-  const saved = load<string>(LANGUAGE, 'system');
-  return LANGS.some((one) => one.id === saved) ? (saved as Lang) : 'system';
+  const saved = load<string>(LANGUAGE, 'en');
+  return saved === 'system' || LANGS.some((one) => one.id === saved) ? (saved as LangChoice) : 'en';
 }
 
 const resolve = (choice: LangChoice): Lang => (choice === 'system' ? systemLang() : choice);

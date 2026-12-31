@@ -127,12 +127,12 @@ export function DevRecord() {
               <label htmlFor="rec-label">{t('标签')}</label>
               <input id="rec-label" type="text" value={label} placeholder={t('例如：画圈-右手')} readOnly={recording} onChange={(event) => setLabel(event.target.value)} />
             </div>
-            <div className="choices" role="group" aria-label={t('采样率')}>
+            <div className="segments" role="group" aria-label={t('采样率')}>
               {rates.map((rate) => (
-                <button key={rate} className="choice" aria-pressed={odrHz === rate} disabled={!online || recording} onClick={() => setOdrHz(rate)}>{rate} Hz</button>
+                <button key={rate} className="segment" aria-pressed={odrHz === rate} disabled={!online || recording} onClick={() => setOdrHz(rate)}>{rate} Hz</button>
               ))}
             </div>
-            <button className={recording ? 'pill ghost big' : 'pill solid big'} aria-busy={dev.switching} disabled={!online && !recording} onClick={() => void toggle()}>
+            <button className={recording ? 'btn ghost big' : 'btn solid big'} aria-busy={dev.switching} disabled={!online && !recording} onClick={() => void toggle()}>
               {recording ? t('停止并保存') : t('开始录制')}
             </button>
           </div>
@@ -146,7 +146,7 @@ export function DevRecord() {
                 {!recording ? t('开始录制后，可以给一段数据打标记') : dev.markOpen ? t('标记 #{marks} 进行中', { marks: dev.marks }) : dev.marks ? t('已标记 {marks} 段', { marks: dev.marks }) : t('还没有标记')}
               </span>
               <small>{t('按')} <kbd>{t('空格')}</kbd> {dev.markOpen ? t('结束这一段（mark_end）') : t('开始一段（mark_start）')}</small>
-              <button className="pill ghost" disabled={!recording} onClick={() => toggleMark()}>{dev.markOpen ? t('结束标记') : t('开始标记')}</button>
+              <button className="btn ghost" disabled={!recording} onClick={() => toggleMark()}>{dev.markOpen ? t('结束标记') : t('开始标记')}</button>
             </div>
             <MotionChart title={t('角速度（°/s）')} offset={3} digits={1} steps={GYRO_STEPS} odrHz={odrHz} bands={recentMarks} />
             <QvarPanel odrHz={odrHz} bands={recentMarks} />

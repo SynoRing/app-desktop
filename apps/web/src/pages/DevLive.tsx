@@ -40,17 +40,17 @@ export function DevLive() {
       <div className="dev">
         <div className="head">
           <h1>{t('实时数据')}</h1>
-          <div className="choices" role="group" aria-label={t('模式')}>
+          <div className="segments" role="group" aria-label={t('模式')}>
             {([[t('实时'), 'realtime'], [t('录制'), 'record']] as const).map(([label, value]) => (
-              <button key={value} className="choice" aria-pressed={profile === value} disabled={!online || running} onClick={() => setProfile(value)}>{label}</button>
+              <button key={value} className="segment" aria-pressed={profile === value} disabled={!online || running} onClick={() => setProfile(value)}>{label}</button>
             ))}
           </div>
-          <div className="choices" role="group" aria-label={t('采样率')}>
+          <div className="segments" role="group" aria-label={t('采样率')}>
             {rates.map((rate) => (
-              <button key={rate} className="choice" aria-pressed={odrHz === rate} disabled={!online || running} onClick={() => setOdrHz(rate)}>{rate} Hz</button>
+              <button key={rate} className="segment" aria-pressed={odrHz === rate} disabled={!online || running} onClick={() => setOdrHz(rate)}>{rate} Hz</button>
             ))}
           </div>
-          <button className="pill solid" aria-busy={dev.switching} disabled={!online || dev.stream === 'record'} onClick={toggle}>{mine ? t('停止') : t('开始')}</button>
+          <button className="btn solid" aria-busy={dev.switching} disabled={!online || dev.stream === 'record'} onClick={toggle}>{mine ? t('停止') : t('开始')}</button>
         </div>
 
         {!online && <Offline what={t('连接后才能看实时数据。')} />}

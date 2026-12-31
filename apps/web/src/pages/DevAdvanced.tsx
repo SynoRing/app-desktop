@@ -1,5 +1,5 @@
 import { StreamProfile, type CustomProfile, type LinkParams, type TouchConfig } from '@synolabs/ringsdk';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useDev } from '../dev';
 import { act, notify, rebootAs, useRing } from '../store';
 import { Offline } from '../ui/Offline';
@@ -17,7 +17,7 @@ function Slider({ id, label, min, max, value, text, disabled, onChange }: { id: 
   return (
     <div className="slider">
       <div><label htmlFor={id}>{label}</label><span>{text}</span></div>
-      <input id={id} type="range" min={min} max={max} value={value} disabled={disabled} onChange={(event) => onChange(Number(event.target.value))} />
+      <input id={id} type="range" min={min} max={max} value={value} disabled={disabled} style={{ '--at': `${((value - min) / (max - min)) * 100}%` } as CSSProperties} onChange={(event) => onChange(Number(event.target.value))} />
     </div>
   );
 }
@@ -124,8 +124,8 @@ export function DevAdvanced() {
                 {noTouch ? t('这枚戒指的固件不支持调节触摸参数。') : touchBad ? t('顺序不对：需要 噪声底 < 保持阈值 < 进入阈值。') : touchDone ? t('已写入，并从戒指读回核对一致。') : t('修改后点“写入戒指”。')}
               </p>
               <div className="buttons">
-                <button className="pill solid" aria-busy={busy === 'touch'} disabled={!online || noTouch || touchBad} onClick={() => void applyTouch()}>{t('写入戒指')}</button>
-                <button className="pill ghost" disabled={!online || noTouch} onClick={() => changeTouch(TOUCH_DEFAULTS)}>{t('恢复默认')}</button>
+                <button className="btn solid" aria-busy={busy === 'touch'} disabled={!online || noTouch || touchBad} onClick={() => void applyTouch()}>{t('写入戒指')}</button>
+                <button className="btn ghost" disabled={!online || noTouch} onClick={() => changeTouch(TOUCH_DEFAULTS)}>{t('恢复默认')}</button>
               </div>
             </section>
 
@@ -139,9 +139,9 @@ export function DevAdvanced() {
               <Slider id="adv-batch" label={t('每包样本数')} min={1} max={12} value={link.batch} text={link.batch} disabled={!online || noCustom} onChange={(v) => changeLink({ batch: v })} />
               <div className="between">
                 <span>{t('无线速率')}</span>
-                <div className="choices" role="group" aria-label={t('无线速率')}>
+                <div className="segments" role="group" aria-label={t('无线速率')}>
                   {[1, 2].map((phy) => (
-                    <button key={phy} className="choice" aria-pressed={link.phy === phy} disabled={!online || noCustom} onClick={() => changeLink({ phy })}>{phy}M</button>
+                    <button key={phy} className="segment" aria-pressed={link.phy === phy} disabled={!online || noCustom} onClick={() => changeLink({ phy })}>{phy}M</button>
                   ))}
                 </div>
               </div>
@@ -153,7 +153,7 @@ export function DevAdvanced() {
                   : t('最慢每 {toFixed} ms 通信一次。', { toFixed: (intervalMs * (link.latency + 1)).toFixed(1) })}
               </p>
               <div className="buttons">
-                <button className="pill solid" aria-busy={busy === 'link'} disabled={!online || noCustom || linkBad || streaming} onClick={() => void applyLink()}>{t('写入戒指')}</button>
+                <button className="btn solid" aria-busy={busy === 'link'} disabled={!online || noCustom || linkBad || streaming} onClick={() => void applyLink()}>{t('写入戒指')}</button>
               </div>
             </section>
           </div>
@@ -194,8 +194,8 @@ export function DevAdvanced() {
               <h2>{t('重启')}</h2>
               <p className="note">{t('戒指靠电池供电时做不了硬重启，会自动改成软重启。重启后应用会等它重新连上。')}</p>
               <div className="buttons">
-                <button className="pill ghost" aria-busy={busy === 'soft'} disabled={!online} onClick={() => void reboot(false)}>{t('软重启')}</button>
-                <button className="pill ghost" aria-busy={busy === 'hard'} disabled={!online} onClick={() => void reboot(true)}>{t('硬重启')}</button>
+                <button className="btn ghost" aria-busy={busy === 'soft'} disabled={!online} onClick={() => void reboot(false)}>{t('软重启')}</button>
+                <button className="btn ghost" aria-busy={busy === 'hard'} disabled={!online} onClick={() => void reboot(true)}>{t('硬重启')}</button>
               </div>
             </section>
           </div>

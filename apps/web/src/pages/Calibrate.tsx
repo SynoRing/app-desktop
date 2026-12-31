@@ -6,6 +6,7 @@ import { useDev } from '../dev';
 import { go } from '../route';
 import { simulatedRing, useRing } from '../store';
 import { t } from '../i18n';
+import { Icon } from '../ui/Icon';
 
 // Wire value 3 is the lowest hardware gain, 0 the highest.
 const GAIN_NAME = [t('高'), t('较高'), t('较低'), t('低')];
@@ -99,14 +100,14 @@ function Unreachable({ ask, canTune }: { ask: NonNullable<CalibrationState['ask'
   const under = ask.missing.indexOf(true);
   return (
     <div
-      className="cal-ask"
+      className="ask"
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="cal-ask-title"
       aria-describedby="cal-ask-why"
       onKeyDown={(event) => event.key === 'Escape' && answerSkip(false)}
     >
-      <div className="cal-ask-card">
+      <div className="ask-card cal-ask">
         <h2 id="cal-ask-title">{t('{where}一直认不到手指', { where })}</h2>
         <p id="cal-ask-why">
           {t('连着滑了几次，{where}的读数都太弱，比不过旁边一格。{a}常见的原因是装配时这里的触点离外壳远了一些：手指隔着外壳，离触点越远，读数越弱。', { where, a: ask.raised ? t('更高的灵敏度也试过了，还是这样。') : t('灵敏度已经是最高一档，没有再往上调的余地。') })}
@@ -141,8 +142,8 @@ function Unreachable({ ask, canTune }: { ask: NonNullable<CalibrationState['ask'
           {t('跳过后，触摸条在{where}这一小段不起作用，其余部分不受影响。{a}如果刚才只是没有滑到头，请选「再试一次」。', { where, a: !canTune && t('这枚戒指的固件早于 0.2.0，不能单独放大某一格的读数；升级以后重新校准，也许能认出来。') })}
         </p>
         <div className="cal-actions">
-          <button className="pill solid" autoFocus onClick={() => answerSkip(true)}>{t('跳过{where}，继续', { where })}</button>
-          <button className="pill ghost" onClick={() => answerSkip(false)}>{t('再试一次')}</button>
+          <button className="btn solid" autoFocus onClick={() => answerSkip(true)}>{t('跳过{where}，继续', { where })}</button>
+          <button className="btn ghost" onClick={() => answerSkip(false)}>{t('再试一次')}</button>
         </div>
       </div>
     </div>
@@ -197,12 +198,11 @@ export function Calibrate() {
     <main className="cal">
       <header>
         <button className="textlink" onClick={leave}>
-          {phase === 'done' || phase === 'idle' || phase === 'failed' ? t('← 返回') : t('✕ 取消校准')}
+          {phase === 'done' || phase === 'idle' || phase === 'failed' ? <><Icon name="back" />{t('返回')}</> : <><Icon name="close" />{t('取消校准')}</>}
         </button>
         <ol className="cal-steps" aria-label={t('校准步骤')}>
           {STEPS.map((name, i) => (
             <li key={name} className={i < step ? 'done' : i === step ? 'now' : ''} aria-current={i === step ? 'step' : undefined}>
-              <i />
               {name}
             </li>
           ))}
@@ -230,7 +230,7 @@ export function Calibrate() {
             </ol>
             {blocked && <p className="note bad">{blocked}</p>}
             <div className="cal-actions">
-              <button className="pill solid big" disabled={blocked !== null} onClick={() => void startCalibration()}>{t('开始校准')}</button>
+              <button className="btn solid big" disabled={blocked !== null} onClick={() => void startCalibration()}>{t('开始校准')}</button>
             </div>
           </>
         )}
@@ -349,8 +349,8 @@ export function Calibrate() {
             )}
             {cal.clipped && !cal.held.some(Boolean) && <p className="note">{t('读数强的几格到了上限。这一档能跟住手指的滑动，所以没有再调低。')}</p>}
             <div className="cal-actions">
-              <button className="pill solid big" onClick={leave}>{t('完成')}</button>
-              <button className="pill ghost" onClick={() => void startCalibration()}>{t('重新校准')}</button>
+              <button className="btn solid big" onClick={leave}>{t('完成')}</button>
+              <button className="btn ghost" onClick={() => void startCalibration()}>{t('重新校准')}</button>
               <button className="textlink" onClick={() => void revertCalibration().then((ok) => ok && leave())}>{t('恢复原来的设置')}</button>
             </div>
           </>
@@ -365,8 +365,8 @@ export function Calibrate() {
             {cal.restored === true && <p className="note">{t('戒指的触摸设置和校准前一样，没有改动。')}</p>}
             {cal.restored === false && <p className="note bad">{t('触摸设置还没有恢复原样，下次连上这枚戒指时会自动恢复。')}</p>}
             <div className="cal-actions">
-              <button className="pill solid big" disabled={link !== 'online' || cal.failure === 'unsupported'} onClick={() => void startCalibration()}>{t('再试一次')}</button>
-              <button className="pill ghost" onClick={leave}>{t('返回')}</button>
+              <button className="btn solid big" disabled={link !== 'online' || cal.failure === 'unsupported'} onClick={() => void startCalibration()}>{t('再试一次')}</button>
+              <button className="btn ghost" onClick={leave}>{t('返回')}</button>
             </div>
           </>
         )}

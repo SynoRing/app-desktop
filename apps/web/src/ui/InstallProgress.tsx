@@ -3,6 +3,7 @@ import { desktop } from '../ble/desktop';
 import { cancelInstall, cancellable, closeInstall, installWaits, keepWaiting, secondsLeft, useInstall } from '../firmware/install';
 import { GIVE_UP_AFTER } from '../firmware/catalogue';
 import { t } from '../i18n';
+import { Icon } from './Icon';
 
 const DOTS = 32;
 // The site's five-stop spectrum.
@@ -22,13 +23,15 @@ export function Steps({ titles, at }: { titles: string[]; at: number }) {
   return (
     <ol className="steps" aria-label={t('升级步骤')}>
       {titles.map((title, i) => (
-        <li key={title} className={i < at ? 'done reached' : i === at ? 'reached' : ''} aria-current={i === at ? 'step' : undefined}>
-          <div className="rail" aria-hidden="true"><i /><b /></div>
-          <strong>{title}</strong>
-        </li>
+        <li key={title} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>{title}</li>
       ))}
     </ol>
   );
+}
+
+/** The version on the ring and the one that is to replace it. */
+export function Versions({ from, to }: { from: string; to: string }) {
+  return <div className="fw-versions numeral"><b>{from}</b><Icon name="arrow" /><b>{to}</b></div>;
 }
 
 /** Which step an update is at, counting the step before the transfer as the first. */
@@ -84,8 +87,8 @@ export function InstallProgress({ onRetry, onDone }: { onRetry: () => void; onDo
           {detail && <p className="fine">{detail}</p>}
         </div>
         <div className="buttons">
-          <button className="pill solid" onClick={onRetry}>{t('再试一次')}</button>
-          <button className="pill ghost" onClick={closeInstall}>{t('关闭')}</button>
+          <button className="btn solid" onClick={onRetry}>{t('再试一次')}</button>
+          <button className="btn ghost" onClick={closeInstall}>{t('关闭')}</button>
         </div>
       </div>
     );
@@ -114,7 +117,7 @@ export function InstallProgress({ onRetry, onDone }: { onRetry: () => void; onDo
           : '';
   return (
     <div className="fw-run">
-      <div className="fw-versions"><b>{state.from}</b><i aria-hidden="true" /><b>{state.to}</b></div>
+      <Versions from={state.from} to={state.to} />
       <div className="fw-bar" role="progressbar" aria-label={t('传输到戒指')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.percent}>
         <div className="fw-dots" aria-hidden="true">
           {Array.from({ length: DOTS }, (_, i) => <i key={i} style={i < lit ? { background: spectrum(i / (DOTS - 1)) } : undefined} />)}
@@ -122,7 +125,7 @@ export function InstallProgress({ onRetry, onDone }: { onRetry: () => void; onDo
         <span>{state.percent}%</span>
       </div>
       <div className="fw-say" role="status">
-        <p className={done ? 'ok' : ''}>{message}</p>
+        <p>{message}</p>
         {sub && <p className="note">{sub}</p>}
       </div>
       {state.waiting && (
@@ -137,12 +140,12 @@ export function InstallProgress({ onRetry, onDone }: { onRetry: () => void; onDo
           <h2>{t('戒指重启后还没有出现')}</h2>
           <span className="note">{STAGE.reboot}</span>
           <p>{t('已经等了 {n} 秒。触摸一下戒指，或把它放上充电座唤醒它。连上后应用会接着核对。', { n: Math.round(installWaits.lateMs / 1000) })}</p>
-          <div className="buttons"><button className="pill ghost small" onClick={keepWaiting}>{t('继续等')}</button></div>
+          <div className="buttons"><button className="btn ghost small" onClick={keepWaiting}>{t('继续等')}</button></div>
         </div>
       )}
       <div className="buttons">
-        {cancellable(state) && <button className="pill ghost" onClick={cancelInstall}>{t('取消更新')}</button>}
-        {done && <button className="pill solid" onClick={() => { closeInstall(); onDone(); }}>{t('完成')}</button>}
+        {cancellable(state) && <button className="btn ghost" onClick={cancelInstall}>{t('取消更新')}</button>}
+        {done && <button className="btn solid" onClick={() => { closeInstall(); onDone(); }}>{t('完成')}</button>}
       </div>
     </div>
   );

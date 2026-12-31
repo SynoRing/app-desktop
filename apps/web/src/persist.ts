@@ -10,7 +10,7 @@ export const TOUCH_RESTORE = 'synoring.touch-restore.v1';
 /** How the Qvar chart shows its signal: 'raw', 'level' or 'clean'. */
 export const QVAR_VIEW = 'synoring.qvar-view.v1';
 
-/** The language chosen in the settings: 'zh', 'en', or 'system' to follow the system. */
+/** The language chosen in the settings: 'en', 'zh', or 'system' to follow the system. English until one is chosen. */
 export const LANGUAGE = 'synoring.language.v1';
 
 /** Whether the developer pages are shown. */

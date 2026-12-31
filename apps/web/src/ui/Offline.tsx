@@ -21,12 +21,12 @@ export function Offline({ what }: { what: string }) {
   };
   const connecting = busy || state.link === 'connecting';
   return (
-    <div className="offline-card">
+    <div className="offline">
       <span>{t('戒指没有连接。{what}', { what })}</span>
       {serial ? (
-        <button className="pill solid" disabled={connecting} onClick={() => void connect()}>{connecting ? t('正在连接…') : t('连接')}</button>
+        <button className="btn solid" disabled={connecting} onClick={() => void connect()}>{connecting ? t('正在连接…') : t('连接')}</button>
       ) : (
-        <a className="pill solid" href={href('connect')}>{t('连接戒指')}</a>
+        <a className="btn solid" href={href('connect')}>{t('连接戒指')}</a>
       )}
     </div>
   );

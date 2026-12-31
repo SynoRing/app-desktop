@@ -4,6 +4,7 @@ import { offerFor, useFirmware } from '../firmware/catalogue';
 import { href, type Route } from '../route';
 import { statusLine, useRing } from '../store';
 import { useUpdate } from '../update';
+import { Icon } from './Icon';
 import { Logo } from './Logo';
 import { t } from '../i18n';
 
@@ -26,16 +27,18 @@ export function Nav({ current, className, onClose, onMouseLeave }: { current: Ro
         <a href={href('home')} aria-label={t('首页')} onClick={onClose}>
           <Logo />
         </a>
-        {onClose && <button className="close" onClick={onClose} aria-label={t('收起菜单')} />}
+        {onClose && <button className="close" onClick={onClose} aria-label={t('收起菜单')}><Icon name="close" /></button>}
       </div>
       <div className="navlinks">
-        <a href={href('home')} aria-current={page('home')} onClick={onClose}>{t('首页')}</a>
+        <a href={href('home')} aria-current={page('home')} onClick={onClose}><Icon name="home" />{t('首页')}</a>
         <a href={href('rings')} aria-current={page('rings', 'update', 'update-file')}>
+          <Icon name="ring" />
           {t('我的戒指')}
           {firmwareReady && <i className="badge" role="img" aria-label={t('有新固件可以安装')} />}
         </a>
-        <a href={href('connect')} aria-current={page('connect')}>{t('连接戒指')}</a>
+        <a href={href('connect')} aria-current={page('connect')}><Icon name="connect" />{t('连接戒指')}</a>
         <a href={href('settings')} aria-current={page('settings')}>
+          <Icon name="settings" />
           {t('设置')}
           {updateReady && <i className="badge" role="img" aria-label={t('有新版本可以安装')} />}
         </a>
@@ -43,9 +46,9 @@ export function Nav({ current, className, onClose, onMouseLeave }: { current: Ro
       {developer && (
         <div className="navlinks">
           <div className="navgroup">{t('开发者')}</div>
-          <a href={href('live')} aria-current={page('live')}>{t('实时数据')}</a>
-          <a href={href('record')} aria-current={page('record')}>{t('录制')}</a>
-          <a href={href('advanced')} aria-current={page('advanced')}>{t('高级')}</a>
+          <a href={href('live')} aria-current={page('live')}><Icon name="live" />{t('实时数据')}</a>
+          <a href={href('record')} aria-current={page('record')}><Icon name="record" />{t('录制')}</a>
+          <a href={href('advanced')} aria-current={page('advanced')}><Icon name="code" />{t('高级')}</a>
         </div>
       )}
       <NavFoot />

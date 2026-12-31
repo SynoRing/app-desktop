@@ -15,17 +15,17 @@ export function FirmwarePrompt() {
   if (!ring || !offer) return null;
   const battery = batteryFor(ring, rings);
 
-  const head = <span className="note">{ring.name}</span>;
+  const head = <span className="caption">{ring.name}</span>;
   if (offer.needsApp) {
     return (
-      <div className="fw-ask" role="alertdialog" aria-modal="true" aria-labelledby="fw-ask-title">
-        <div className="fw-ask-card">
+      <div className="ask" role="alertdialog" aria-modal="true" aria-labelledby="fw-ask-title">
+        <div className="ask-card">
           {head}
           <h2 id="fw-ask-title">{t('新固件 {version} 需要先更新应用', { version: offer.version })}</h2>
           <p>{t('这一版固件用了新的通信协议，现在的应用还不认识它。先更新应用，再更新戒指；顺序反了的话，更新完戒指应用就连不上它了。')}</p>
           <div className="buttons">
-            <button className="pill solid" onClick={() => { answerLater(); go('settings'); }}>{t('更新应用')}</button>
-            <button className="pill ghost" onClick={answerLater}>{t('稍后')}</button>
+            <button className="btn solid" onClick={() => { answerLater(); go('settings'); }}>{t('更新应用')}</button>
+            <button className="btn ghost" onClick={answerLater}>{t('稍后')}</button>
           </div>
         </div>
       </div>
@@ -33,8 +33,8 @@ export function FirmwarePrompt() {
   }
   if (!battery.ok) {
     return (
-      <div className="fw-ask" role="alertdialog" aria-modal="true" aria-labelledby="fw-ask-title">
-        <div className="fw-ask-card">
+      <div className="ask" role="alertdialog" aria-modal="true" aria-labelledby="fw-ask-title">
+        <div className="ask-card">
           {head}
           <h2 id="fw-ask-title">{t('新固件 {version} 已经下载好，先充一会儿电', { version: offer.version })}</h2>
           <p>
@@ -42,16 +42,16 @@ export function FirmwarePrompt() {
             {t('更新途中没电会失败。把戒指放上充电座，就可以开始更新；电量到 {min}% 也可以。', { min: MIN_BATTERY_PCT })}
           </p>
           <div className="buttons">
-            <button className="pill solid" onClick={answerLater}>{t('知道了')}</button>
-            <button className="pill ghost" onClick={answerSkip}>{t('跳过这个版本')}</button>
+            <button className="btn solid" onClick={answerLater}>{t('知道了')}</button>
+            <button className="btn ghost" onClick={answerSkip}>{t('跳过这个版本')}</button>
           </div>
         </div>
       </div>
     );
   }
   return (
-    <div className="fw-ask" role="alertdialog" aria-modal="true" aria-labelledby="fw-ask-title">
-      <div className="fw-ask-card">
+    <div className="ask" role="alertdialog" aria-modal="true" aria-labelledby="fw-ask-title">
+      <div className="ask-card">
         {head}
         <h2 id="fw-ask-title">{t('新固件 {version} 可以安装了', { version: offer.version })}</h2>
         <p>{t('已经下载到这台电脑。戒指现在是 {from}。', { from: offer.from })}</p>
@@ -66,9 +66,9 @@ export function FirmwarePrompt() {
           {battery.powered ? t('戒指正在充电，可以开始。') : t('电量 {percent}%，够用。', { percent: battery.percent ?? 0 })}
         </p>
         <div className="buttons">
-          <button className="pill solid" onClick={answerNow}>{t('立即更新')}</button>
-          <button className="pill ghost" onClick={answerLater}>{t('稍后')}</button>
-          <button className="linkish" onClick={answerSkip}>{t('跳过这个版本')}</button>
+          <button className="btn solid" onClick={answerNow}>{t('立即更新')}</button>
+          <button className="btn ghost" onClick={answerLater}>{t('稍后')}</button>
+          <button className="textlink" onClick={answerSkip}>{t('跳过这个版本')}</button>
         </div>
       </div>
     </div>

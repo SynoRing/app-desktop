@@ -3,6 +3,7 @@ import { compareFirmwareVersions, readFirmwareImage, type FirmwareImage } from '
 import { checksFor, install, installing, useInstall } from '../firmware/install';
 import { href } from '../route';
 import { useRing } from '../store';
+import { Icon } from '../ui/Icon';
 import { InstallProgress, stepOf, Steps } from '../ui/InstallProgress';
 import { Slots } from './Update';
 import { t } from '../i18n';
@@ -59,7 +60,7 @@ export function UpdateFile() {
       <div className="update">
         <div>
           <a className="back" href={href('update')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            <Icon name="back" />
             {t('固件更新')}
           </a>
           <h1>{t('从文件安装固件')}</h1>
@@ -70,12 +71,12 @@ export function UpdateFile() {
 
         <div className="cols">
           {running ? (
-            <section className="fw-card">
+            <section className="main">
               <InstallProgress onRetry={start} onDone={clear} />
             </section>
           ) : (
             <section
-              className={`drop${over ? ' over' : ''}${picked ? ' has' : ''}`}
+              className={over ? 'main drop over' : 'main drop'}
               onDragOver={(event) => { event.preventDefault(); setOver(true); }}
               onDragLeave={() => setOver(false)}
               onDrop={drop}
@@ -85,7 +86,7 @@ export function UpdateFile() {
                 <>
                   <h2>{t('选择固件文件')}</h2>
                   <p className="note">{t('选择一个已签名的 .bin 文件，也可以把文件拖到这里。应用会先读出文件里的版本号。')}</p>
-                  <div className="buttons"><button className="pill solid" onClick={() => input.current?.click()}>{t('选择文件')}</button></div>
+                  <div className="buttons"><button className="btn solid" onClick={() => input.current?.click()}>{t('选择文件')}</button></div>
                 </>
               )}
               {picked && (
@@ -99,13 +100,13 @@ export function UpdateFile() {
                   {picked.image && older < 0 && !ring?.early && <p className="note">{t('这个版本比戒指上的旧。装回旧版本后，应用会再提示更新。')}</p>}
                   {picked.image && ring && (
                     <ul className="fw-checks">
-                      {checks.map((check) => <li key={check.text} className={check.ok ? 'ok' : 'no'}>{check.text}</li>)}
+                      {checks.map((check) => <li key={check.text} className={check.ok ? undefined : 'no'}><Icon name={check.ok ? 'tick' : 'close'} />{check.text}</li>)}
                     </ul>
                   )}
                   {taken && <p className="note" role="status">{t('另一次固件更新正在进行，完成后再从文件安装。')}</p>}
                   <div className="buttons">
-                    <button className="pill solid" disabled={!picked.image || !ring || taken || checks.some((check) => !check.ok)} onClick={start}>{t('开始安装')}</button>
-                    <button className="pill ghost" onClick={clear}>{t('换一个文件')}</button>
+                    <button className="btn solid" disabled={!picked.image || !ring || taken || checks.some((check) => !check.ok)} onClick={start}>{t('开始安装')}</button>
+                    <button className="btn ghost" onClick={clear}>{t('换一个文件')}</button>
                   </div>
                 </>
               )}
@@ -113,8 +114,8 @@ export function UpdateFile() {
           )}
 
           <aside>
-            <h2>{t('戒指里的固件')}</h2>
-            <Slots ring={ring} />
+            <h2 className="caption">{t('戒指里的固件')}</h2>
+            <div className="slots"><Slots ring={ring} /></div>
             <p className="note">{t('戒指只接受签过名的固件。文件里的版本不会和发布页核对，请确认它是给这一款戒指的。')}</p>
           </aside>
         </div>

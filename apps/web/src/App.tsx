@@ -9,16 +9,16 @@ import { Settings } from './pages/Settings';
 import { Update } from './pages/Update';
 import { UpdateFile } from './pages/UpdateFile';
 import { useEffect } from 'react';
+import { t } from './i18n';
 import { go, useRoute } from './route';
 import { dismiss, useRing } from './store';
+import { FirmwarePrompt } from './ui/FirmwarePrompt';
+import { Icon } from './ui/Icon';
+import { Shell } from './ui/Shell';
 
 // A success only needs a glance; a failure stays long enough to read.
 const SHOW_OK_MS = 2600;
 const SHOW_BAD_MS = 7000;
-import { FirmwarePrompt } from './ui/FirmwarePrompt';
-import { Shell } from './ui/Shell';
-import { t } from './i18n';
-
 const PAGES = {
   connect: <Connect />,
   rings: <Rings />,
@@ -46,6 +46,7 @@ export function App() {
   }, [notice]);
   return (
     <>
+      <div className="titlebar" aria-hidden="true" />
       {page === 'home' ? (
         <Home />
       ) : page === 'calibrate' ? (
@@ -56,9 +57,8 @@ export function App() {
       <FirmwarePrompt />
       {notice && (
         <div className={notice.ok ? 'notice ok' : 'notice bad'} role={notice.ok ? 'status' : 'alert'}>
-          <i aria-hidden="true" />
           <span>{notice.text}</span>
-          <button onClick={dismiss} aria-label={t('关闭提示')}>✕</button>
+          <button onClick={dismiss} aria-label={t('关闭提示')}><Icon name="close" /></button>
         </div>
       )}
     </>

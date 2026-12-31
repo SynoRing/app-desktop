@@ -28,7 +28,7 @@ describe('the English text', () => {
     setLang('en');
     try {
       expect(t('设置')).toBe(en['设置']);
-      expect(t('{bytes} / 26 字节，一个汉字占 3 字节', { bytes: 5 })).toContain('5 / 26');
+      expect(t('{bytes} / 26 字节，一个汉字占 3 字节', { bytes: 5 })).toContain('5 of 26');
       // A condition that did not hold leaves nothing, as in JSX.
       expect(t('{a}', { a: false })).toBe('');
     } finally {

@@ -6,7 +6,8 @@ import { checksFor, installing, installOffered, useInstall } from '../firmware/i
 import { currentLang, t } from '../i18n';
 import { href } from '../route';
 import { currentSession, useRing, type SavedRing } from '../store';
-import { InstallProgress, stepOf, Steps } from '../ui/InstallProgress';
+import { Icon } from '../ui/Icon';
+import { InstallProgress, stepOf, Steps, Versions } from '../ui/InstallProgress';
 
 const STEPS = [t('下载到电脑'), t('传输到戒指'), t('戒指重启'), t('核对新固件')];
 
@@ -30,28 +31,28 @@ function Ready({ ring, offer }: { ring: SavedRing; offer: Offer }) {
   };
   return (
     <>
-      <div className="fw-versions"><b>{offer.from}</b><i aria-hidden="true" /><b>{offer.version}</b></div>
+      <Versions from={offer.from} to={offer.version} />
       <p className="note">{t('{size} KB · 已经下载到这台电脑，校验通过', { size: Math.round((offer.file?.size ?? 0) / 1024) })}</p>
       {offer.early && <p className="note">{t('这枚戒指用的是早期固件，它的版本号是另一套数字；{version} 是接替它的正式固件。', { version: offer.version })}</p>}
       {(offer.notes.length > 0 || offer.notesUrl) && (
         <div className="fw-what">
-          <h3>{t('这一版更新了什么')}</h3>
+          <h2 className="caption">{t('这一版更新了什么')}</h2>
           {offer.notes.length > 0 && (
             <ul className="fw-notes">
               {offer.notes.map((note) => <li key={note}>{note}</li>)}
             </ul>
           )}
-          {offer.notesUrl && <a href={offer.notesUrl} target="_blank" rel="noreferrer">{t('在发布页看完整说明')}</a>}
+          {offer.notesUrl && <a className="link" href={offer.notesUrl} target="_blank" rel="noreferrer">{t('在发布页看完整说明')}</a>}
         </div>
       )}
       <ul className="fw-checks">
-        {checks.map((check) => <li key={check.text} className={check.ok ? 'ok' : 'no'}>{check.text}</li>)}
+        {checks.map((check) => <li key={check.text} className={check.ok ? undefined : 'no'}><Icon name={check.ok ? 'tick' : 'close'} />{check.text}</li>)}
       </ul>
       {offer.quiet && <p className="note">{offer.failures > 0 ? t('这个版本在这枚戒指上没能通过核对，所以不再提示；在这里仍然可以再装一次。') : t('你跳过了这个版本，所以不再提示；在这里仍然可以安装。')}</p>}
       <p className="note">{t('更新期间戒指会重启一次，暂时不能使用；请让它留在电脑旁边，最好放在充电座上。')}</p>
       <div className="buttons">
-        <button className="pill solid" aria-busy={starting} disabled={checks.some((check) => !check.ok)} onClick={() => void start()}>{t('立即更新')}</button>
-        <a className="pill ghost" href={href('rings')}>{t('稍后')}</a>
+        <button className="btn solid" aria-busy={starting} disabled={checks.some((check) => !check.ok)} onClick={() => void start()}>{t('立即更新')}</button>
+        <a className="btn ghost" href={href('rings')}>{t('稍后')}</a>
       </div>
     </>
   );
@@ -62,18 +63,18 @@ function Fetching({ offer }: { offer: Offer }) {
   const size = Math.round((offer.file?.size ?? 0) / 1024);
   return (
     <>
-      <div className="fw-versions"><b>{offer.from}</b><i aria-hidden="true" /><b>{offer.version}</b></div>
+      <Versions from={offer.from} to={offer.version} />
       {offer.state === 'downloading' && <p className="note" role="status">{t('正在下载到这台电脑… {percent}%', { percent: offer.percent })}</p>}
       {offer.state === 'waiting' && (
         <>
           <p className="note">{t('{size} KB · 还没有下载', { size })}</p>
-          <div className="buttons"><button className="pill solid" onClick={() => void fetchFirmware(true)}>{t('下载')}</button></div>
+          <div className="buttons"><button className="btn solid" onClick={() => void fetchFirmware(true)}>{t('下载')}</button></div>
         </>
       )}
       {offer.state === 'failed' && (
         <>
           <p className="note bad" role="alert">{t('下载没有成功：{detail}', { detail: offer.detail ?? '' })}</p>
-          <div className="buttons"><button className="pill solid" onClick={() => void fetchFirmware(true)}>{t('再试一次')}</button></div>
+          <div className="buttons"><button className="btn solid" onClick={() => void fetchFirmware(true)}>{t('再试一次')}</button></div>
         </>
       )}
       {offer.state === 'bad' && (
@@ -81,7 +82,7 @@ function Fetching({ offer }: { offer: Offer }) {
           <h2>{t('下载的固件校验不对')}</h2>
           <span className="note">{STEPS[0]}</span>
           <p>{t('文件和发布页上记的不一样，已经删掉，没有往戒指里写任何东西。')}</p>
-          <div className="buttons"><button className="pill ghost small" onClick={() => void fetchFirmware(true)}>{t('重新下载')}</button></div>
+          <div className="buttons"><button className="btn ghost small" onClick={() => void fetchFirmware(true)}>{t('重新下载')}</button></div>
         </div>
       )}
     </>
@@ -91,18 +92,21 @@ function Fetching({ offer }: { offer: Offer }) {
 /** Nothing newer for this ring: say how that is known, and offer to look again. */
 function Current({ ring }: { ring: SavedRing }) {
   const firmware = useFirmware();
-  if (ring.simulated) return <h2>{t('已经是最新固件')}</h2>;
+  const now = <p className="fw-now numeral">{ring.fwVersion}</p>;
+  if (ring.simulated) return <>{now}<h2>{t('已经是最新固件')}</h2></>;
   if (!firmware.canCheck) {
     return (
       <>
+        {now}
         <h2>{t('在浏览器里不能自动查找新固件')}</h2>
         <p className="note">{t('桌面版应用会自己联网检查并下载新固件。在这里可以从文件安装。')}</p>
-        <div className="buttons"><a className="pill ghost" href={href('update-file')}>{t('从文件安装固件')}</a></div>
+        <div className="buttons"><a className="btn ghost" href={href('update-file')}>{t('从文件安装固件')}</a></div>
       </>
     );
   }
   return (
     <>
+      {now}
       <h2>{firmware.checkedAt === null ? t('还没有检查过新固件') : t('已经是最新固件')}</h2>
       {firmware.failed ? (
         <p className="note bad" role="alert">{t('检查更新没有成功：{detail}。会自动再试。', { detail: firmware.failed })}</p>
@@ -110,7 +114,7 @@ function Current({ ring }: { ring: SavedRing }) {
         firmware.checkedAt !== null && <p className="note">{t('没有比 {fwVersion} 更新的固件。上次检查：{when}', { fwVersion: ring.fwVersion, when: whenText(firmware.checkedAt) })}</p>
       )}
       <div className="buttons">
-        <button className="pill ghost" aria-busy={firmware.checking} onClick={() => void checkFirmware(true)}>{firmware.failed ? t('再试一次') : t('检查更新')}</button>
+        <button className="btn ghost" aria-busy={firmware.checking} onClick={() => void checkFirmware(true)}>{firmware.failed ? t('再试一次') : t('检查更新')}</button>
       </div>
     </>
   );
@@ -149,14 +153,14 @@ export function Slots({ ring }: { ring: SavedRing | undefined }) {
   return (
     <>
       <div className="slot">
-        <div><b>{ring?.fwVersion ?? '—'}</b><span className="note ok">{t('运行中')}</span></div>
+        <div><span>{ring?.fwVersion ?? '—'}</span><span className="note">{t('运行中')}</span></div>
         <span className="note">
           {!ring ? t('连接戒指后显示') : running ? (running.confirmed ? t('已确认 · 硬件 {hwRevision}', { hwRevision: ring.hwRevision }) : t('试运行中，还没有确认 · 硬件 {hwRevision}', { hwRevision: ring.hwRevision })) : t('硬件 {hwRevision}', { hwRevision: ring.hwRevision })}
         </span>
       </div>
       {slots && (
         <div className="slot">
-          <div><b>{spare ? spare.version : '—'}</b><span className="note">{t('备用')}</span></div>
+          <div><span>{spare ? spare.version : '—'}</span><span className="note">{t('备用')}</span></div>
           <span className="note">{spare ? (spare.pending ? t('下次重启时换上') : t('留在备用位置的另一版固件')) : t('新固件会先写到这里，重启后换过来')}</span>
         </div>
       )}
@@ -186,21 +190,22 @@ export function Update() {
       <div className="update">
         <div>
           <a className="back" href={href('rings')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            <Icon name="back" />
             {t('我的戒指')}
           </a>
           <h1>{t('固件更新')}</h1>
           <p className="note">{ring ? t('{name} · {model} · 当前固件 {fwVersion}', { name: ring.name, model: ring.model, fwVersion: ring.fwVersion }) : t('还没有连接过戒指')}</p>
         </div>
 
-        <Steps titles={STEPS} at={at} />
+        {/* The steps only mean something once there is a firmware to put on. */}
+        {(running || offer) && <Steps titles={STEPS} at={at} />}
 
         <div className="cols">
-          <section className="fw-card">
+          <section className="main">
             {!ring ? (
               <>
                 <h2>{t('还没有连接过戒指')}</h2>
-                <div className="buttons"><a className="pill solid" href={href('connect')}>{t('连接戒指')}</a></div>
+                <div className="buttons"><a className="btn solid" href={href('connect')}>{t('连接戒指')}</a></div>
               </>
             ) : running ? (
               <InstallProgress onRetry={() => void installOffered(ring.serial)} onDone={() => undefined} />
@@ -210,7 +215,7 @@ export function Update() {
               <>
                 <h2>{t('新固件 {version} 需要先更新应用', { version: offer.version })}</h2>
                 <p className="note">{t('这一版固件用了新的通信协议，现在的应用还不认识它。先更新应用，再更新戒指；顺序反了的话，更新完戒指应用就连不上它了。')}</p>
-                <div className="buttons"><a className="pill solid" href={href('settings')}>{t('更新应用')}</a></div>
+                <div className="buttons"><a className="btn solid" href={href('settings')}>{t('更新应用')}</a></div>
               </>
             ) : offer.state === 'ready' ? (
               <Ready ring={ring} offer={offer} />
@@ -220,12 +225,12 @@ export function Update() {
           </section>
 
           <aside>
-            <h2>{t('戒指里的固件')}</h2>
-            <Slots ring={ring} />
+            <h2 className="caption">{t('戒指里的固件')}</h2>
+            <div className="slots"><Slots ring={ring} /></div>
             <p className="note">{t('新固件第一次启动算试运行，它自己确认运行正常后才会留下。没有确认的话，戒指下次重启会回到原来的版本，所以更新失败不会让戒指用不了。')}</p>
             <div className="fw-file">
-              <h2>{t('手里有固件文件？')}</h2>
-              {installing(install) ? <span className="note">{t('更新完成后可以从文件安装。')}</span> : <a href={href('update-file')}>{t('从文件安装固件')}</a>}
+              <h2 className="caption">{t('手里有固件文件？')}</h2>
+              {installing(install) ? <span className="note">{t('更新完成后可以从文件安装。')}</span> : <a className="link" href={href('update-file')}>{t('从文件安装固件')}</a>}
               <p className="note">{t('选一个已签名的 .bin 文件装到戒指上，不联网也可以，也能装回旧版本。')}</p>
             </div>
           </aside>

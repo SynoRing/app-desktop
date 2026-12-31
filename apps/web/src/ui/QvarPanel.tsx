@@ -121,9 +121,9 @@ export function QvarPanel({ odrHz, bands }: Props) {
         ))}
       </div>
       <div className="views">
-        <div className="choices" role="group" aria-label={t('显示方式')}>
+        <div className="segments" role="group" aria-label={t('显示方式')}>
           {MODES.map((entry) => (
-            <button key={entry.mode} className="choice" aria-pressed={shown === entry.mode} disabled={entry.mode === 'clean' && !hum} onClick={() => pick(entry.mode)}>{entry.label}</button>
+            <button key={entry.mode} className="segment" aria-pressed={shown === entry.mode} disabled={entry.mode === 'clean' && !hum} onClick={() => pick(entry.mode)}>{entry.label}</button>
           ))}
         </div>
         <span className="note">{MODES.find((entry) => entry.mode === shown)?.note}</span>

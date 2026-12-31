@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { watchFirmware } from './firmware/catalogue';
 import { watchPrompts } from './firmware/prompt';
+import './shell';
 import { seek } from './store';
 import { watchUpdates } from './update';
 import './styles.css';

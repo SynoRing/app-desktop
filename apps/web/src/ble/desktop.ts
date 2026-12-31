@@ -47,6 +47,8 @@ export interface FirmwareBridge {
 }
 
 export interface DesktopBridge {
+  /** The system the app runs on, as Node names it: 'darwin' on the Mac, 'win32' on Windows. */
+  platform: string;
   /** Devices seen so far by the scan that `navigator.bluetooth.requestDevice` started. Returns the unsubscriber. */
   onDevices(listener: (devices: NearbyDevice[]) => void): () => void;
   /** Answer the pending request with this device. */

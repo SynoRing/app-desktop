@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useReducedMotion } from '../motion';
 import { href } from '../route';
 import type { SceneName } from '../scene/scene.js';
 import { offerFor, useFirmware } from '../firmware/catalogue';
@@ -6,7 +7,8 @@ import { Drift } from '../scene/Drift';
 import { SceneCanvas } from '../scene/SceneCanvas';
 import { Threads } from '../scene/Threads';
 import { connectSaved, describe, notify, sleep, statusLine, useRing } from '../store';
-import { FirmwarePill } from '../ui/FirmwarePill';
+import { FirmwareLine } from '../ui/FirmwareLine';
+import { Icon } from '../ui/Icon';
 import { Logo } from '../ui/Logo';
 import { Nav } from '../ui/Nav';
 import { t } from '../i18n';
@@ -18,19 +20,11 @@ function idleText(seconds: number): string {
   return seconds % 3600 === 0 ? t('{n} 小时', { n: seconds / 3600 }) : t('{n} 分钟', { n: Math.round(seconds / 60) });
 }
 
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
-  useEffect(() => {
-    const query = matchMedia('(prefers-reduced-motion: reduce)');
-    const update = (): void => setReduced(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  return reduced;
-}
+/** How many letters wide a name is; Chinese, Japanese and Korean characters take about two. */
+const widthOf = (name: string): number => [...name].reduce((sum, char) => sum + (char > '\u2e80' ? 1.9 : 1), 0);
 
 /**
- * Full screen and as quiet as it can be: the ring's name and one line of status over a picture of the ring.
+ * Full screen and as quiet as it can be: how full the ring is, large, over a picture of the ring.
  * Buttons come in with the pointer; a click on the empty page opens the menu, and the text steps aside for it.
  */
 export function Home() {
@@ -65,6 +59,10 @@ export function Home() {
   const scene: SceneName = !live ? 'resting' : battery?.charging || battery?.vinPresent || battery?.chargeDone ? 'charging' : 'worn';
   const line = statusLine(ring, state);
   const percent = (live ? battery?.percent : ring.batteryPct) ?? null;
+  const charging = Boolean(battery?.charging || battery?.vinPresent);
+  // The level is the page's large number, so the line below it need not repeat it.
+  const large = live && percent !== null;
+  const status = !large || state.link !== 'online' ? line.text : battery?.chargeDone ? t('已充满') : charging ? t('充电中') : t('已连接');
 
   // Buttons and hints come in with the pointer and go again once it has been still for a while.
   const rest = (): void => {
@@ -113,56 +111,45 @@ export function Home() {
       </header>
 
       <main>
-        <div className="lead">
-          {/* The picture is veiled behind the name, and dots in the picture's own style drift there instead. */}
+        <div className="said">
+          {/* The picture is veiled behind the words, and dots in the picture's own style drift there instead. */}
           <div className="nameplate">
             <Drift playing={playing} />
-            <h1>{ring.name}</h1>
-            <p className="status">
-              <span className={line.on ? 'dot on' : 'dot'} />
-              <span>{line.text}</span>
-            </p>
-            <FirmwarePill ring={ring} />
+            <h1 className={large ? undefined : 'alone'} style={{ '--long': widthOf(ring.name) } as CSSProperties}>{ring.name}</h1>
+            {large && <p className="level numeral" role="img" aria-label={t('电量 {percent}%{a}', { percent, a: '' })}>{percent}<small>%</small></p>}
+            <p className="status" role="status">{status}</p>
+            <FirmwareLine ring={ring} />
           </div>
 
           <div className="actions reveal">
             {live ? (
-              <a className="pill solid" href={href('rings')}>{t('戒指设置')}</a>
+              <a className="btn solid" href={href('rings')}>{t('戒指设置')}</a>
             ) : (
-              <button className="pill solid" onClick={reconnect} disabled={busy || state.link === 'connecting'}>
+              <button className="btn solid" onClick={reconnect} disabled={busy || state.link === 'connecting'}>
                 {busy || state.link === 'connecting' ? t('正在连接…') : t('连接')}
               </button>
             )}
-            <button className="pill ghost" onClick={() => setDetails(!details)} aria-expanded={details}>
+            <button className="btn ghost" onClick={() => setDetails(!details)} aria-expanded={details}>
               <span>{details ? t('收起') : t('详细信息')}</span>
-              <svg className={details ? 'chevron up' : 'chevron'} viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M4 6.5 8 10.5 12 6.5" />
-              </svg>
+              <Icon name="down" />
             </button>
           </div>
 
           {details && (
             <section className="details" aria-label={t('详细信息')}>
-              <div className="cols">
-                <div>
-                  <small>{t('充电')}</small>
-                  <b>{!live ? t('未知') : battery?.chargeDone ? t('已充满') : battery?.charging || battery?.vinPresent ? t('充电中') : t('未在充电')}</b>
-                  <span>{percent === null ? t('电量未知') : t('电量 {percent}%{a}', { percent, a: live ? '' : t('（上次读到）') })}</span>
-                </div>
-                <div>
-                  <small>{t('固件')}</small>
-                  <b>{ring.fwVersion}</b>
-                  <a href={href('update')}>{offer ? t('更新到 {version}', { version: offer.version }) : t('固件更新')}</a>
-                </div>
-                <div>
-                  <small>{t('自动休眠')}</small>
-                  <b>{idleText(ring.policy.idleTimeoutS)}</b>
-                  <a href={href('rings')}>{t('修改')}</a>
-                </div>
+              <div className="line">
+                <span>{live ? t('充电') : t('上次读到的电量')}</span>
+                <span>{!live ? (percent === null ? t('未知') : `${percent}%`) : battery?.chargeDone ? t('已充满') : charging ? t('充电中') : t('未在充电')}</span>
               </div>
-              <div className="foot">
-                <span className="grow">{t('{model} · 序列号尾号 {serial}', { model: ring.model, serial: ring.serial.slice(-4) })}</span>
-                {live ? <button onClick={() => void sleep()}>{t('让戒指休眠')}</button> : <span>{t('戒指没有连接时，这里是上次读到的数据')}</span>}
+              <div className="line">
+                <span>{t('固件')}</span>
+                <span>{ring.fwVersion}</span>
+                <a className="link" href={href('update')}>{offer ? t('更新到 {version}', { version: offer.version }) : t('固件更新')}</a>
+              </div>
+              <div className="line">
+                <span>{t('自动休眠')}</span>
+                <span>{idleText(ring.policy.idleTimeoutS)}</span>
+                {live ? <button className="link" onClick={() => void sleep()}>{t('现在休眠')}</button> : <a className="link" href={href('rings')}>{t('修改')}</a>}
               </div>
             </section>
           )}
