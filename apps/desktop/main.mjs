@@ -1,6 +1,6 @@
 // The desktop shell: one window showing the web app, plus the one thing a page cannot do by itself,
 // which is to choose a Bluetooth device without the browser's own chooser.
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, shell } from 'electron';
 import path from 'node:path';
 import { startFirmware } from './firmware.mjs';
 import { startUpdates } from './update.mjs';
@@ -11,6 +11,7 @@ const here = app.getAppPath();
 const PAGE = app.isPackaged ? path.join(here, 'web/index.html') : path.join(here, '../web/dist/index.html');
 const dev = process.argv.includes('--dev');
 const DEV_URL = 'http://localhost:5173';
+const mac = process.platform === 'darwin';
 
 /** @type {BrowserWindow | null} */
 let win = null;
@@ -37,8 +38,11 @@ function createWindow() {
     height: 860,
     minWidth: 960,
     minHeight: 640,
-    backgroundColor: '#0A0A0B',
+    backgroundColor: '#050709',
     autoHideMenuBar: true,
+    // On the Mac the page reaches up to the window's edge and leaves the top 28 px to these buttons
+    // (apps/web/src/shell.ts).
+    ...(mac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 20, y: 16 } } : {}),
     title: 'Syno Ring',
     webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -76,6 +80,19 @@ function createWindow() {
   else void win.loadFile(PAGE);
 }
 
+/** The Mac always shows a menu, and copy, paste and quit only work through it. Elsewhere there is none to see. */
+function createMenu() {
+  if (!mac) return;
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { role: 'appMenu' },
+      { role: 'editMenu' },
+      { label: 'View', submenu: [{ role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'reload' }, { role: 'toggleDevTools' }])] },
+      { role: 'windowMenu' },
+    ]),
+  );
+}
+
 const fromWindow = (event) => win !== null && event.sender === win.webContents;
 // The page keeps a ring listed for a few scans after it was last reported, so a pick may have to wait for the
 // running scan to see that ring again.
@@ -104,11 +121,14 @@ if (!app.requestSingleInstanceLock()) {
     if (win.isMinimized()) win.restore();
     win.focus();
   });
+  // The page is dark whatever the system is set to, so the title bar and the menus are too.
+  nativeTheme.themeSource = 'dark';
   app.whenReady().then(() => {
+    createMenu();
     createWindow();
     startUpdates(() => win);
     startFirmware(() => win);
     app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
   });
-  app.on('window-all-closed', () => process.platform !== 'darwin' && app.quit());
+  app.on('window-all-closed', () => mac || app.quit());
 }

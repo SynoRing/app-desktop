@@ -1,7 +1,9 @@
-# Packs ./app (put together by build.mjs) into the Windows installer and the files the installed app reads to
-# update itself. `pnpm --filter @synoring/desktop dist` builds them into ./release without publishing;
-# the release workflow (.github/workflows/release.yml) builds and publishes them for a version tag.
-appId: org.synolabs.ring
+# Packs ./app (put together by build.mjs) for the system it runs on: the Windows installer, or the Mac disk images,
+# with the files the installed app reads to update itself. `pnpm --filter @synoring/desktop dist` builds them into
+# ./release without publishing; the release workflow (.github/workflows/release.yml) builds and publishes them for a
+# version tag, and says there which signing keys it needs.
+# The same id as the phone app. A Mac knows an installed app by it, so it stays as it is from the first Mac release on.
+appId: ai.synoring.app
 productName: Syno Ring
 copyright: Copyright © Syno Labs
 directories:
@@ -10,6 +12,27 @@ directories:
   buildResources: build
 # ./app has no dependencies of its own to install or rebuild.
 npmRebuild: false
+mac:
+  icon: build/icon-mac.png
+  category: public.app-category.utilities
+  target:
+    # The disk image is for people; the zip is what an installed copy updates itself from.
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  artifactName: Syno-Ring-${version}-mac-${arch}.${ext}
+  # Signed with the "Developer ID Application" certificate in the keychain, or in CSC_LINK. With APPLE_API_KEY,
+  # APPLE_API_KEY_ID and APPLE_API_ISSUER set, Apple then checks the app (notarization); without that a downloaded
+  # copy does not open.
+  hardenedRuntime: true
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  notarize: true
+  extendInfo:
+    NSBluetoothAlwaysUsageDescription: Syno Ring uses Bluetooth to find your ring and stay connected to it.
+dmg:
+  title: Syno Ring ${version}
 win:
   target:
     - target: nsis
@@ -21,8 +44,8 @@ nsis:
   perMachine: false
   artifactName: Syno-Ring-Setup-${version}.${ext}
 # Where the installed app looks for a newer version. The repository is public, so it needs no token to read.
-# This also makes the build write latest.yml. Nothing is published from here: the release workflow attaches the
-# installer, its block map and latest.yml to the GitHub release itself.
+# This also makes the build write latest.yml and latest-mac.yml. Nothing is published from here: the release workflow
+# attaches the files to the GitHub release itself.
 publish:
   provider: github
   owner: SynoRing

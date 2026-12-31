@@ -11,7 +11,8 @@
     "build": "pnpm --filter @synoring/web build",
     "desktop": "pnpm --filter @synoring/web build && pnpm --filter @synoring/desktop start",
     "desktop:dev": "pnpm --filter @synoring/desktop dev",
-    "desktop:dist": "pnpm --filter @synoring/web build && pnpm --filter @synoring/desktop dist"
+    "desktop:dist": "pnpm --filter @synoring/web build && pnpm --filter @synoring/desktop dist",
+    "desktop:dist:unsigned": "pnpm --filter @synoring/web build && pnpm --filter @synoring/desktop dist:unsigned"
   },
   "devDependencies": {
     "typescript": "^7.0.2",

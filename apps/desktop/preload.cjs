@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('synoDesktop', {
+  platform: process.platform,
   onDevices(listener) {
     const handler = (_event, devices) => listener(devices);
     ipcRenderer.on('ble:devices', handler);

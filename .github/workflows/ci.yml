@@ -1,5 +1,5 @@
-# Every change: the checks, and the Windows installer packed (not published), so that a release tag is never the
-# first time the packing runs.
+# Every change: the checks, and the app packed for Windows and for the Mac (not published), so that a release tag is
+# never the first time the packing runs.
 name: CI
 
 on:
@@ -54,5 +54,30 @@ jobs:
           path: |
             apps/desktop/release/*.exe
             apps/desktop/release/latest.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  mac:
+    needs: check
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Changes from outside never see the signing keys, so this copy is signed with none ("-"). It runs on the Mac
+      # that made it; one downloaded from here has to be allowed by hand.
+      - run: pnpm desktop:dist:unsigned
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/latest-mac.yml
           if-no-files-found: error
           retention-days: 7

@@ -9,7 +9,8 @@
     "dev": "electron . --dev",
     "test": "node --test \"test/*.test.mjs\"",
     "stage": "node build.mjs",
-    "dist": "node build.mjs && electron-builder --win --publish never"
+    "dist": "node build.mjs && electron-builder --publish never",
+    "dist:unsigned": "node build.mjs && electron-builder --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false"
   },
   "devDependencies": {
     "electron": "^45.8.2",
